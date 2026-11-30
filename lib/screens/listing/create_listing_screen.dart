@@ -22,7 +22,9 @@ class CreateListingScreen extends StatefulWidget {
 }
 
 class _CreateListingScreenState extends State<CreateListingScreen> {
-  final _formKey = GlobalKey<FormState>();
+  final _step1Key = GlobalKey<FormState>();
+  final _step2Key = GlobalKey<FormState>();
+  final _step3Key = GlobalKey<FormState>();
   final _listingRepo = ListingRepository();
   bool _isSubmitting = false;
   int _currentStep = 0;
@@ -169,8 +171,51 @@ class _CreateListingScreenState extends State<CreateListingScreen> {
     }
   }
 
+  /// Valide uniquement les champs de l'étape actuellement affichée.
+  /// Chaque étape possède son propre Form pour éviter de valider des champs
+  /// masqués (les erreurs des étapes repliées ne seraient pas visibles).
+  bool _validateCurrentStep() {
+    switch (_currentStep) {
+      case 0:
+        return _step1Key.currentState?.validate() ?? false;
+      case 1:
+        return _step2Key.currentState?.validate() ?? false;
+      case 2:
+        return _step3Key.currentState?.validate() ?? true;
+      default:
+        return true;
+    }
+  }
+
+  void _showStepValidationError() {
+    final messenger = ScaffoldMessenger.of(context);
+    messenger.hideCurrentSnackBar();
+    messenger.showSnackBar(
+      const SnackBar(
+        content: Text('Veuillez corriger les champs en rouge avant de continuer.'),
+        backgroundColor: FlexColors.error,
+        duration: Duration(seconds: 3),
+      ),
+    );
+  }
+
+  void _handleStepContinue() {
+    if (!_validateCurrentStep()) {
+      _showStepValidationError();
+      return;
+    }
+    if (_currentStep < 2) {
+      setState(() => _currentStep++);
+    } else {
+      _submit();
+    }
+  }
+
   Future<void> _submit() async {
-    if (!_formKey.currentState!.validate()) return;
+    if (!_validateCurrentStep()) {
+      _showStepValidationError();
+      return;
+    }
     final auth = AuthService();
     if (!auth.isLoggedIn || (auth.currentUser?.role != UserRole.hote && auth.currentUser?.role != UserRole.agent)) {
       ScaffoldMessenger.of(context).showSnackBar(
@@ -255,17 +300,9 @@ class _CreateListingScreenState extends State<CreateListingScreen> {
         elevation: 0,
       ),
       body: AdaptiveContentContainer(
-        child: Form(
-          key: _formKey,
-          child: Stepper(
+        child: Stepper(
           currentStep: _currentStep,
-          onStepContinue: () {
-            if (_currentStep < 2) {
-              setState(() => _currentStep++);
-            } else {
-              _submit();
-            }
-          },
+          onStepContinue: _handleStepContinue,
           onStepCancel: () {
             if (_currentStep > 0) setState(() => _currentStep--);
           },
@@ -302,23 +339,34 @@ class _CreateListingScreenState extends State<CreateListingScreen> {
               title: const Text('Informations de base'),
               isActive: _currentStep >= 0,
               state: _currentStep > 0 ? StepState.complete : StepState.indexed,
-              content: _buildStep1(isDark),
+              content: Form(
+                key: _step1Key,
+                autovalidateMode: AutovalidateMode.onUserInteraction,
+                child: _buildStep1(isDark),
+              ),
             ),
             Step(
               title: const Text('Localisation & Prix'),
               isActive: _currentStep >= 1,
               state: _currentStep > 1 ? StepState.complete : StepState.indexed,
-              content: _buildStep2(isDark),
+              content: Form(
+                key: _step2Key,
+                autovalidateMode: AutovalidateMode.onUserInteraction,
+                child: _buildStep2(isDark),
+              ),
             ),
             Step(
               title: const Text('Équipements & Photos'),
               isActive: _currentStep >= 2,
               state: StepState.indexed,
-              content: _buildStep3(isDark),
+              content: Form(
+                key: _step3Key,
+                autovalidateMode: AutovalidateMode.onUserInteraction,
+                child: _buildStep3(isDark),
+              ),
             ),
           ],
         ),
-      ),
       ),
     );
   }
@@ -351,7 +399,12 @@ class _CreateListingScreenState extends State<CreateListingScreen> {
           controller: _chambresCtrl,
           keyboardType: TextInputType.number,
           decoration: const InputDecoration(labelText: 'Nombre de chambres *'),
-          validator: (v) => v == null || v.isEmpty ? 'Requis' : null,
+          validator: (v) {
+            if (v == null || v.trim().isEmpty) return 'Le nombre de chambres est requis';
+            final n = int.tryParse(v.trim());
+            if (n == null || n < 1) return 'Entrez un nombre de chambres valide';
+            return null;
+          },
         ),
       ],
     );
@@ -400,8 +453,9 @@ class _CreateListingScreenState extends State<CreateListingScreen> {
                 keyboardType: const TextInputType.numberWithOptions(decimal: true),
                 decoration: const InputDecoration(labelText: 'Latitude *', hintText: 'Ex: 9.337'),
                 validator: (v) {
-                  final val = double.tryParse(v ?? '');
-                  if (val == null || val == 0) return 'Requis';
+                  if (v == null || v.trim().isEmpty) return 'La latitude est requise';
+                  final val = double.tryParse(v.trim());
+                  if (val == null || val == 0) return 'Entrez une latitude valide';
                   return null;
                 },
               ),
@@ -413,8 +467,9 @@ class _CreateListingScreenState extends State<CreateListingScreen> {
                 keyboardType: const TextInputType.numberWithOptions(decimal: true),
                 decoration: const InputDecoration(labelText: 'Longitude *', hintText: 'Ex: 2.628'),
                 validator: (v) {
-                  final val = double.tryParse(v ?? '');
-                  if (val == null || val == 0) return 'Requis';
+                  if (v == null || v.trim().isEmpty) return 'La longitude est requise';
+                  final val = double.tryParse(v.trim());
+                  if (val == null || val == 0) return 'Entrez une longitude valide';
                   return null;
                 },
               ),
