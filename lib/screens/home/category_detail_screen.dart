@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:go_router/go_router.dart';
 import '../../theme/flex_theme.dart';
 import '../../models/models.dart';
@@ -130,11 +131,27 @@ class _CategoryDetailScreenState extends State<CategoryDetailScreen> {
 
     return Scaffold(
       backgroundColor: bgColor,
+      extendBodyBehindAppBar: true,
       appBar: AppBar(
-        title: Text(_category.label, style: FlexTextStyles.h3),
-        leading: const BackButton(),
         backgroundColor: Colors.transparent,
         elevation: 0,
+        scrolledUnderElevation: 0,
+        systemOverlayStyle: SystemUiOverlayStyle.light,
+        leading: const BackButton(color: Colors.white),
+        flexibleSpace: IgnorePointer(
+          child: Container(
+            decoration: BoxDecoration(
+              gradient: LinearGradient(
+                begin: Alignment.topCenter,
+                end: Alignment.bottomCenter,
+                colors: [
+                  Colors.black.withValues(alpha: 0.45),
+                  Colors.transparent,
+                ],
+              ),
+            ),
+          ),
+        ),
       ),
       body: RefreshIndicator(
         onRefresh: () => _load(force: true),
@@ -148,6 +165,7 @@ class _CategoryDetailScreenState extends State<CategoryDetailScreen> {
                 subtitle: _category.heroSubtitle,
                 imageUrl: _category.imageUrl,
                 icon: _category.icon,
+                height: 300,
                 badgeText: _isLoading && _listings.isEmpty
                     ? null
                     : '${filtered.length} offre${filtered.length > 1 ? 's' : ''}',

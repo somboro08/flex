@@ -56,11 +56,27 @@ class _BudgetSearchScreenState extends State<BudgetSearchScreen> {
 
     return Scaffold(
       backgroundColor: bgColor,
+      extendBodyBehindAppBar: true,
       appBar: AppBar(
-        title: const Text('Mon budget', style: FlexTextStyles.h3),
-        leading: const BackButton(),
         backgroundColor: Colors.transparent,
         elevation: 0,
+        scrolledUnderElevation: 0,
+        systemOverlayStyle: SystemUiOverlayStyle.light,
+        leading: const BackButton(color: Colors.white),
+        flexibleSpace: IgnorePointer(
+          child: Container(
+            decoration: BoxDecoration(
+              gradient: LinearGradient(
+                begin: Alignment.topCenter,
+                end: Alignment.bottomCenter,
+                colors: [
+                  Colors.black.withValues(alpha: 0.45),
+                  Colors.transparent,
+                ],
+              ),
+            ),
+          ),
+        ),
       ),
       body: RefreshIndicator(
         onRefresh: _search,
@@ -76,6 +92,7 @@ class _BudgetSearchScreenState extends State<BudgetSearchScreen> {
                 subtitle: ListingCategories.budget.heroSubtitle,
                 imageUrl: ListingCategories.budget.imageUrl,
                 icon: ListingCategories.budget.icon,
+                height: 300,
                 badgeText: _hasSearched
                     ? '${_results.length} offre${_results.length > 1 ? 's' : ''}'
                     : null,
