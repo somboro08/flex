@@ -3,6 +3,7 @@ import '../../theme/flex_theme.dart';
 import '../../models/models.dart';
 import '../../repositories/favorite_repository.dart';
 import '../../widgets/listing_card.dart';
+import '../../shared/widgets/skeleton.dart';
 
 class FavoritesScreen extends StatefulWidget {
   const FavoritesScreen({super.key});
@@ -23,9 +24,9 @@ class _FavoritesScreenState extends State<FavoritesScreen> {
   }
 
   Future<void> _load() async {
-    setState(() => _isLoading = true);
+    if (_favorites.isEmpty) setState(() => _isLoading = true);
     try {
-      final list = await _favRepo.getFavorites();
+      final list = await _favRepo.getFavorites(forceRefresh: true);
       if (!mounted) return;
       setState(() {
         _favorites = list;
@@ -35,7 +36,7 @@ class _FavoritesScreenState extends State<FavoritesScreen> {
       debugPrint('Favorites error: $e');
       if (!mounted) return;
       setState(() {
-        _favorites = [];
+        // On conserve la liste déjà affichée en cas d'erreur réseau.
         _isLoading = false;
       });
     }
@@ -51,7 +52,13 @@ class _FavoritesScreenState extends State<FavoritesScreen> {
         leading: const BackButton(),
       ),
       body: _isLoading
-          ? const Center(child: CircularProgressIndicator(color: FlexColors.primary500))
+          ? ListView(
+              padding: const EdgeInsets.all(FlexSpacing.md),
+              children: List.generate(
+                3,
+                (_) => const ListingTileSkeleton(),
+              ),
+            )
           : _favorites.isEmpty
               ? Center(
                   child: Column(
@@ -73,7 +80,15 @@ class _FavoritesScreenState extends State<FavoritesScreen> {
                     itemCount: _favorites.length,
                     itemBuilder: (_, i) => Padding(
                       padding: const EdgeInsets.only(bottom: 12),
-                      child: ListingCard(listing: _favorites[i], isFavorite: true),
+                      child: ListingCard(
+                        listing: _favorites[i],
+                        isFavorite: true,
+                        onFavoriteChanged: (isFav) {
+                          if (!isFav) {
+                            setState(() => _favorites.removeAt(i));
+                          }
+                        },
+                      ),
                     ),
                   ),
                 ),

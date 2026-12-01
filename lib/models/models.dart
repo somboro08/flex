@@ -143,6 +143,37 @@ class Listing {
 
   bool get isCertified => certification == CertificationStatus.certified;
 
+  /// Libellé français du type de logement, utilisé dans les cartes et fiches.
+  String get typeLabel {
+    switch (typeLogement) {
+      case TypeLogement.chambre:
+        return 'Chambre';
+      case TypeLogement.studio:
+        return 'Studio';
+      case TypeLogement.appartement:
+        return 'Appartement';
+      case TypeLogement.villa:
+        return 'Villa';
+      case TypeLogement.cohabitation:
+        return 'Cohabitation';
+      case TypeLogement.espace:
+        return 'Espace événementiel';
+      case TypeLogement.club:
+        return 'Club';
+      case TypeLogement.autre:
+        return 'Autre';
+    }
+  }
+
+  /// Adresse complète sans doublons de séparateurs.
+  String get fullAddress {
+    final parts = [adresse, quartier, ville]
+        .map((e) => e.trim())
+        .where((e) => e.isNotEmpty)
+        .toList();
+    return parts.join(', ');
+  }
+
   factory Listing.fromMap(Map<String, dynamic> map) {
     return Listing(
       id: map['id'] ?? '',

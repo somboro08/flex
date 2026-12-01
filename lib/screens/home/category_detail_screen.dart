@@ -4,6 +4,7 @@ import '../../theme/flex_theme.dart';
 import '../../models/models.dart';
 import '../../utils/rental_utils.dart';
 import '../../repositories/listing_repository.dart';
+import '../../shared/widgets/skeleton.dart';
 import 'package:flutter_map/flutter_map.dart';
 import 'package:latlong2/latlong.dart';
 
@@ -53,11 +54,22 @@ class _CategoryDetailScreenState extends State<CategoryDetailScreen> {
 
   bool _isShortStay() => widget.category == 'Court séjour';
 
-  Future<void> _load() async {
-    setState(() => _isLoading = true);
+  Future<void> _load({bool force = false}) async {
+    final type = _categoryType()?.name;
+    final cached = _listingRepo.peekListings(type: type);
+    if (cached != null) {
+      setState(() {
+        _listings = cached;
+        _isLoading = false;
+      });
+      if (!force && _listingRepo.hasFreshListings(type: type)) return;
+    } else if (_listings.isEmpty) {
+      setState(() => _isLoading = true);
+    }
+
     try {
-      final type = _categoryType()?.name;
-      final listings = await _listingRepo.getListings(type: type);
+      final listings =
+          await _listingRepo.getListings(type: type, forceRefresh: force);
       if (!mounted) return;
       setState(() {
         _listings = listings;
@@ -67,7 +79,7 @@ class _CategoryDetailScreenState extends State<CategoryDetailScreen> {
       debugPrint('Error loading category listings: $e');
       if (!mounted) return;
       setState(() {
-        _listings = [];
+        // On conserve les données déjà affichées le cas échéant.
         _isLoading = false;
       });
     }
@@ -76,7 +88,15 @@ class _CategoryDetailScreenState extends State<CategoryDetailScreen> {
   @override
   void initState() {
     super.initState();
-    _load();
+    final type = _categoryType()?.name;
+    final cached = _listingRepo.peekListings(type: type);
+    if (cached != null) {
+      _listings = cached;
+      _isLoading = false;
+    }
+    if (!_listingRepo.hasFreshListings(type: type)) {
+      _load();
+    }
   }
 
   List<Listing> _getFilteredListings() {
@@ -106,17 +126,22 @@ class _CategoryDetailScreenState extends State<CategoryDetailScreen> {
         elevation: 0,
       ),
       body: RefreshIndicator(
-        onRefresh: _load,
+        onRefresh: () => _load(force: true),
         color: FlexColors.primary500,
         child: CustomScrollView(
         slivers: [
           SliverToBoxAdapter(child: _buildCarousel(isDark)),
           SliverToBoxAdapter(child: _buildFilterBar(isDark, cardColor)),
-          if (_isLoading)
-            const SliverToBoxAdapter(child: Padding(
-              padding: EdgeInsets.all(48),
-              child: Center(child: CircularProgressIndicator(color: FlexColors.primary500)),
-            ))
+          if (_isLoading && _listings.isEmpty)
+            SliverToBoxAdapter(
+              child: Padding(
+                padding: const EdgeInsets.symmetric(horizontal: FlexSpacing.md),
+                child: ListingGridSkeleton(
+                  count: 4,
+                  childAspectRatio: 0.95,
+                ),
+              ),
+            )
           else if (_showMap)
             SliverToBoxAdapter(child: _buildMap(isDark))
           else if (filtered.isEmpty)
@@ -136,9 +161,11 @@ class _CategoryDetailScreenState extends State<CategoryDetailScreen> {
               sliver: SliverList(
                 delegate: SliverChildBuilderDelegate(
                   (context, i) {
-                    if (i.isOdd) return const SizedBox.shrink();
-                    final first = filtered[i];
-                    final second = i + 1 < filtered.length ? filtered[i + 1] : null;
+                    final firstIndex = i * 2;
+                    final first = filtered[firstIndex];
+                    final second = firstIndex + 1 < filtered.length
+                        ? filtered[firstIndex + 1]
+                        : null;
                     return Row(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
@@ -148,7 +175,7 @@ class _CategoryDetailScreenState extends State<CategoryDetailScreen> {
                       ],
                     );
                   },
-                  childCount: filtered.length,
+                  childCount: (filtered.length / 2).ceil(),
                 ),
               ),
             ),
@@ -344,13 +371,40 @@ class _CategoryDetailScreenState extends State<CategoryDetailScreen> {
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               Expanded(
-                child: Container(
-                  width: double.infinity,
-                  decoration: BoxDecoration(
-                    color: FlexColors.primary100,
-                    borderRadius: BorderRadius.circular(8),
-                  ),
-                  child: Center(child: Icon(Icons.image_rounded, color: FlexColors.primary300, size: 24)),
+                child: ClipRRect(
+                  borderRadius: BorderRadius.circular(8),
+                  child: listing.photos.isEmpty
+                      ? Container(
+                          width: double.infinity,
+                          color: isDark ? FlexColors.neutral700 : FlexColors.neutral100,
+                          child: Icon(
+                            Icons.home_rounded,
+                            color: isDark ? FlexColors.neutral500 : FlexColors.neutral300,
+                            size: 24,
+                          ),
+                        )
+                      : Image.network(
+                          listing.photos.first,
+                          fit: BoxFit.cover,
+                          width: double.infinity,
+                          height: double.infinity,
+                          loadingBuilder: (context, child, progress) {
+                            if (progress == null) return child;
+                            return const SkeletonBox(
+                              width: double.infinity,
+                              height: double.infinity,
+                              borderRadius: BorderRadius.zero,
+                            );
+                          },
+                          errorBuilder: (_, __, ___) => Container(
+                            color: isDark ? FlexColors.neutral700 : FlexColors.neutral100,
+                            child: const Icon(
+                              Icons.broken_image_rounded,
+                              color: FlexColors.neutral400,
+                              size: 24,
+                            ),
+                          ),
+                        ),
                 ),
               ),
               const SizedBox(height: 6),

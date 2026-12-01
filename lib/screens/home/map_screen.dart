@@ -22,13 +22,20 @@ class _MapScreenState extends State<MapScreen> {
   @override
   void initState() {
     super.initState();
-    _load();
+    final cached = _listingRepo.peekListings();
+    if (cached != null) {
+      _listings = cached;
+      _isLoading = false;
+    }
+    if (!_listingRepo.hasFreshListings()) {
+      _load();
+    }
   }
 
-  Future<void> _load() async {
-    setState(() => _isLoading = true);
+  Future<void> _load({bool force = false}) async {
+    if (_listings.isEmpty) setState(() => _isLoading = true);
     try {
-      final listings = await _listingRepo.getListings();
+      final listings = await _listingRepo.getListings(forceRefresh: force);
       if (!mounted) return;
       setState(() {
         _listings = listings;
@@ -38,7 +45,6 @@ class _MapScreenState extends State<MapScreen> {
       debugPrint('Error loading map listings: $e');
       if (!mounted) return;
       setState(() {
-        _listings = [];
         _isLoading = false;
       });
     }
@@ -54,6 +60,13 @@ class _MapScreenState extends State<MapScreen> {
         centerTitle: true,
         backgroundColor: Colors.transparent,
         elevation: 0,
+        actions: [
+          IconButton(
+            tooltip: 'Rafraîchir',
+            onPressed: _isLoading ? null : () => _load(force: true),
+            icon: const Icon(Icons.refresh_rounded),
+          ),
+        ],
       ),
       body: Stack(
         children: [

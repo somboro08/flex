@@ -8,6 +8,7 @@ import '../../services/auth_service.dart';
 import '../../repositories/favorite_repository.dart';
 import '../../widgets/flex_badge.dart';
 import '../../widgets/flex_map_widget.dart';
+import '../../shared/widgets/skeleton.dart';
 import '../../core/responsive/breakpoints.dart';
 import '../../core/responsive/content_container.dart';
 import 'visit_request_screen.dart';
@@ -172,6 +173,16 @@ class _ListingDetailScreenState extends State<ListingDetailScreen> {
                                 itemBuilder: (_, i) => Image.network(
                                   listing.photos[i],
                                   fit: BoxFit.cover,
+                                  width: double.infinity,
+                                  height: double.infinity,
+                                  loadingBuilder: (context, child, progress) {
+                                    if (progress == null) return child;
+                                    return const SkeletonBox(
+                                      width: double.infinity,
+                                      height: double.infinity,
+                                      borderRadius: BorderRadius.zero,
+                                    );
+                                  },
                                   errorBuilder: (_, __, ___) => Container(
                                     color: isDark ? FlexColors.neutral700 : FlexColors.neutral100,
                                     child: const Center(child: Icon(Icons.broken_image, size: 40, color: FlexColors.neutral400)),
@@ -296,6 +307,16 @@ class _ListingDetailScreenState extends State<ListingDetailScreen> {
                           return Image.network(
                             listing.photos[index],
                             fit: BoxFit.cover,
+                            width: double.infinity,
+                            height: double.infinity,
+                            loadingBuilder: (context, child, progress) {
+                              if (progress == null) return child;
+                              return const SkeletonBox(
+                                width: double.infinity,
+                                height: double.infinity,
+                                borderRadius: BorderRadius.zero,
+                              );
+                            },
                             errorBuilder: (context, error, stackTrace) =>
                                 const Center(child: Icon(Icons.broken_image, color: FlexColors.neutral400, size: 40)),
                           );
@@ -347,10 +368,28 @@ class _ListingDetailScreenState extends State<ListingDetailScreen> {
                   Row(
                     children: [
                       const Icon(Icons.location_on_rounded, size: 16, color: FlexColors.neutral400),
-                      Text(
-                        '${listing.quartier}, ${listing.ville}',
-                        style: FlexTextStyles.body.copyWith(color: FlexColors.neutral500),
+                      Expanded(
+                        child: Text(
+                          listing.fullAddress,
+                          style: FlexTextStyles.body.copyWith(color: FlexColors.neutral500),
+                        ),
                       ),
+                    ],
+                  ),
+                  const SizedBox(height: FlexSpacing.md),
+
+                  // Type · chambres · disponibilité
+                  Wrap(
+                    spacing: 8,
+                    runSpacing: 8,
+                    children: [
+                      _buildInfoChip(Icons.home_work_outlined, listing.typeLabel, isDark),
+                      _buildInfoChip(
+                        Icons.door_front_door_outlined,
+                        '${listing.nombreChambres} chambre${listing.nombreChambres > 1 ? 's' : ''}',
+                        isDark,
+                      ),
+                      _buildAvailabilityChip(listing, isDark),
                     ],
                   ),
                   const SizedBox(height: FlexSpacing.md),
@@ -392,7 +431,9 @@ class _ListingDetailScreenState extends State<ListingDetailScreen> {
                   ),
                   const SizedBox(height: 8),
                   Text(
-                    listing.description,
+                    listing.description.trim().isEmpty
+                        ? 'Aucune description fournie.'
+                        : listing.description,
                     style: FlexTextStyles.body.copyWith(color: FlexColors.neutral500),
                   ),
                   const Divider(height: 32),
@@ -405,15 +446,21 @@ class _ListingDetailScreenState extends State<ListingDetailScreen> {
                     ),
                   ),
                   const SizedBox(height: 12),
-                  Wrap(
-                    spacing: 8,
-                    runSpacing: 8,
-                    children: listing.equipements.map((e) => FlexBadge(
-                      label: e,
-                      color: FlexColors.primary500,
-                      icon: Icons.check_circle_rounded,
-                    )).toList(),
-                  ),
+                  if (listing.equipements.isEmpty)
+                    Text(
+                      'Aucun équipement renseigné.',
+                      style: FlexTextStyles.body.copyWith(color: FlexColors.neutral500),
+                    )
+                  else
+                    Wrap(
+                      spacing: 8,
+                      runSpacing: 8,
+                      children: listing.equipements.map((e) => FlexBadge(
+                        label: e,
+                        color: FlexColors.primary500,
+                        icon: Icons.check_circle_rounded,
+                      )).toList(),
+                    ),
                   const Divider(height: 32),
 
                   // Map section — Localisation interactive
@@ -428,7 +475,7 @@ class _ListingDetailScreenState extends State<ListingDetailScreen> {
                     latitude: listing.latitude,
                     longitude: listing.longitude,
                     title: listing.titre,
-                    isCertified: listing.certification == 'certified',
+                    isCertified: listing.isCertified,
                   ),
                   const SizedBox(height: 8),
                   Row(
@@ -622,10 +669,26 @@ class _ListingDetailScreenState extends State<ListingDetailScreen> {
         Row(
           children: [
             const Icon(Icons.location_on_rounded, size: 16, color: FlexColors.neutral400),
-            Text(
-              '${listing.quartier}, ${listing.ville}',
-              style: FlexTextStyles.body.copyWith(color: FlexColors.neutral500),
+            Expanded(
+              child: Text(
+                listing.fullAddress,
+                style: FlexTextStyles.body.copyWith(color: FlexColors.neutral500),
+              ),
             ),
+          ],
+        ),
+        const SizedBox(height: FlexSpacing.md),
+        Wrap(
+          spacing: 8,
+          runSpacing: 8,
+          children: [
+            _buildInfoChip(Icons.home_work_outlined, listing.typeLabel, isDark),
+            _buildInfoChip(
+              Icons.door_front_door_outlined,
+              '${listing.nombreChambres} chambre${listing.nombreChambres > 1 ? 's' : ''}',
+              isDark,
+            ),
+            _buildAvailabilityChip(listing, isDark),
           ],
         ),
         const SizedBox(height: FlexSpacing.md),
@@ -654,7 +717,9 @@ class _ListingDetailScreenState extends State<ListingDetailScreen> {
         ),
         const SizedBox(height: 8),
         Text(
-          listing.description,
+          listing.description.trim().isEmpty
+              ? 'Aucune description fournie.'
+              : listing.description,
           style: FlexTextStyles.body.copyWith(color: FlexColors.neutral500),
         ),
       ],
@@ -672,15 +737,21 @@ class _ListingDetailScreenState extends State<ListingDetailScreen> {
           ),
         ),
         const SizedBox(height: 12),
-        Wrap(
-          spacing: 8,
-          runSpacing: 8,
-          children: listing.equipements.map((e) => FlexBadge(
-            label: e,
-            color: FlexColors.primary500,
-            icon: Icons.check_circle_rounded,
-          )).toList(),
-        ),
+        if (listing.equipements.isEmpty)
+          Text(
+            'Aucun équipement renseigné.',
+            style: FlexTextStyles.body.copyWith(color: FlexColors.neutral500),
+          )
+        else
+          Wrap(
+            spacing: 8,
+            runSpacing: 8,
+            children: listing.equipements.map((e) => FlexBadge(
+              label: e,
+              color: FlexColors.primary500,
+              icon: Icons.check_circle_rounded,
+            )).toList(),
+          ),
       ],
     );
   }
@@ -700,7 +771,7 @@ class _ListingDetailScreenState extends State<ListingDetailScreen> {
           latitude: listing.latitude,
           longitude: listing.longitude,
           title: listing.titre,
-          isCertified: listing.certification == 'certified',
+          isCertified: listing.isCertified,
         ),
         const SizedBox(height: 8),
         Row(
@@ -716,6 +787,63 @@ class _ListingDetailScreenState extends State<ListingDetailScreen> {
           ],
         ),
       ],
+    );
+  }
+
+  Widget _buildInfoChip(IconData icon, String label, bool isDark) {
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+      decoration: BoxDecoration(
+        color: isDark ? FlexColors.neutral800 : Colors.white,
+        borderRadius: BorderRadius.circular(FlexRadius.md),
+        border: Border.all(
+          color: isDark ? FlexColors.neutral700 : FlexColors.neutral200,
+          width: 0.5,
+        ),
+      ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Icon(icon, size: 16, color: FlexColors.primary500),
+          const SizedBox(width: 6),
+          Text(
+            label,
+            style: FlexTextStyles.label.copyWith(
+              color: isDark ? FlexColors.neutral300 : FlexColors.neutral700,
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildAvailabilityChip(Listing listing, bool isDark) {
+    final available = listing.isDisponible;
+    final color = available ? FlexColors.success : FlexColors.error;
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+      decoration: BoxDecoration(
+        color: color.withOpacity(0.1),
+        borderRadius: BorderRadius.circular(FlexRadius.md),
+      ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Icon(
+            available ? Icons.check_circle_rounded : Icons.cancel_rounded,
+            size: 14,
+            color: color,
+          ),
+          const SizedBox(width: 4),
+          Text(
+            available ? 'Disponible' : 'Indisponible',
+            style: FlexTextStyles.caption.copyWith(
+              color: color,
+              fontWeight: FontWeight.w600,
+            ),
+          ),
+        ],
+      ),
     );
   }
 

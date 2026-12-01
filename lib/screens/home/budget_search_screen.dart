@@ -5,6 +5,7 @@ import '../../theme/flex_theme.dart';
 import '../../models/models.dart';
 import '../../utils/rental_utils.dart';
 import '../../repositories/listing_repository.dart';
+import '../../shared/widgets/skeleton.dart';
 
 class BudgetSearchScreen extends StatefulWidget {
   const BudgetSearchScreen({super.key});
@@ -43,8 +44,12 @@ class _BudgetSearchScreenState extends State<BudgetSearchScreen> {
         backgroundColor: Colors.transparent,
         elevation: 0,
       ),
-      body: SingleChildScrollView(
-        padding: const EdgeInsets.all(FlexSpacing.md),
+      body: RefreshIndicator(
+        onRefresh: _search,
+        color: FlexColors.primary500,
+        child: SingleChildScrollView(
+          physics: const AlwaysScrollableScrollPhysics(),
+          padding: const EdgeInsets.all(FlexSpacing.md),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
@@ -148,9 +153,11 @@ class _BudgetSearchScreenState extends State<BudgetSearchScreen> {
               ),
               const SizedBox(height: 12),
               if (_isLoading)
-                const Padding(
-                  padding: EdgeInsets.all(32),
-                  child: Center(child: CircularProgressIndicator(color: FlexColors.primary500)),
+                Column(
+                  children: List.generate(
+                    3,
+                    (_) => const ListingTileSkeleton(),
+                  ),
                 )
               else if (results.isEmpty)
                 Container(
@@ -171,13 +178,33 @@ class _BudgetSearchScreenState extends State<BudgetSearchScreen> {
           ],
         ),
       ),
+      ),
     );
   }
 
   Future<void> _search() async {
     final v = int.tryParse(_budgetController.text);
     if (v == null || v <= 0) return;
-    setState(() { _budget = v; _hasSearched = true; _isLoading = true; });
+
+    final cached = _listingRepo.peekListings(prixMax: v.toDouble());
+    if (cached != null) {
+      final sorted = List<Listing>.from(cached)
+        ..sort((a, b) => a.prixParNuit.compareTo(b.prixParNuit));
+      setState(() {
+        _budget = v;
+        _hasSearched = true;
+        _results = sorted;
+        _isLoading = false;
+      });
+      if (_listingRepo.hasFreshListings(prixMax: v.toDouble())) return;
+    } else {
+      setState(() {
+        _budget = v;
+        _hasSearched = true;
+        _isLoading = true;
+      });
+    }
+
     try {
       final listings = await _listingRepo.getListings(prixMax: v.toDouble());
       final sorted = List<Listing>.from(listings)
@@ -191,7 +218,7 @@ class _BudgetSearchScreenState extends State<BudgetSearchScreen> {
       debugPrint('Error loading budget listings: $e');
       if (!mounted) return;
       setState(() {
-        _results = [];
+        // On conserve les résultats déjà affichés le cas échéant.
         _isLoading = false;
       });
     }
@@ -229,13 +256,43 @@ class _BudgetSearchScreenState extends State<BudgetSearchScreen> {
         ),
         child: Row(
           children: [
-            Container(
-              width: 64, height: 64,
-              decoration: BoxDecoration(
-                color: FlexColors.primary100,
-                borderRadius: BorderRadius.circular(10),
-              ),
-              child: Center(child: Icon(Icons.image_rounded, color: FlexColors.primary300, size: 24)),
+            ClipRRect(
+              borderRadius: BorderRadius.circular(10),
+              child: listing.photos.isEmpty
+                  ? Container(
+                      width: 64,
+                      height: 64,
+                      color: isDark ? FlexColors.neutral700 : FlexColors.neutral100,
+                      child: Icon(
+                        Icons.home_rounded,
+                        color: isDark ? FlexColors.neutral500 : FlexColors.neutral300,
+                        size: 24,
+                      ),
+                    )
+                  : Image.network(
+                      listing.photos.first,
+                      width: 64,
+                      height: 64,
+                      fit: BoxFit.cover,
+                      loadingBuilder: (context, child, progress) {
+                        if (progress == null) return child;
+                        return const SkeletonBox(
+                          width: 64,
+                          height: 64,
+                          borderRadius: BorderRadius.zero,
+                        );
+                      },
+                      errorBuilder: (_, __, ___) => Container(
+                        width: 64,
+                        height: 64,
+                        color: isDark ? FlexColors.neutral700 : FlexColors.neutral100,
+                        child: const Icon(
+                          Icons.broken_image_rounded,
+                          color: FlexColors.neutral400,
+                          size: 24,
+                        ),
+                      ),
+                    ),
             ),
             const SizedBox(width: 12),
             Expanded(

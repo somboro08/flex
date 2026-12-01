@@ -3,6 +3,7 @@ import '../../theme/flex_theme.dart';
 import '../../models/models.dart';
 import '../../repositories/listing_repository.dart';
 import '../../widgets/listing_card.dart';
+import '../../shared/widgets/skeleton.dart';
 import '../../core/responsive/breakpoints.dart';
 import '../../core/responsive/content_container.dart';
 import '../../shared/widgets/adaptive_grid.dart';
@@ -35,13 +36,30 @@ class _SearchScreenState extends State<SearchScreen> {
   @override
   void initState() {
     super.initState();
-    _load();
+    final cached = _listingRepo.peekListings();
+    if (cached != null) {
+      _allResults = cached;
+      _isLoading = false;
+    }
+    if (!_listingRepo.hasFreshListings()) {
+      _load();
+    }
   }
 
-  Future<void> _load() async {
-    setState(() => _isLoading = true);
+  Future<void> _load({bool force = false}) async {
+    final cached = _listingRepo.peekListings();
+    if (cached != null) {
+      setState(() {
+        _allResults = cached;
+        _isLoading = false;
+      });
+      if (!force && _listingRepo.hasFreshListings()) return;
+    } else if (_allResults.isEmpty) {
+      setState(() => _isLoading = true);
+    }
+
     try {
-      final listings = await _listingRepo.getListings();
+      final listings = await _listingRepo.getListings(forceRefresh: force);
       if (!mounted) return;
       setState(() {
         _allResults = listings;
@@ -51,7 +69,7 @@ class _SearchScreenState extends State<SearchScreen> {
       debugPrint('Error loading search listings: $e');
       if (!mounted) return;
       setState(() {
-        _allResults = [];
+        // On conserve les résultats déjà affichés le cas échéant.
         _isLoading = false;
       });
     }
@@ -160,21 +178,44 @@ class _SearchScreenState extends State<SearchScreen> {
 
   Widget _buildResults(bool isDark) {
     if (_isLoading) {
-      return const Center(child: CircularProgressIndicator(color: FlexColors.primary500));
+      return SingleChildScrollView(
+        padding: const EdgeInsets.symmetric(vertical: 8),
+        child: ListingGridSkeleton(
+          count: 4,
+          childAspectRatio: context.isMobile ? 0.92 : 0.8,
+        ),
+      );
     }
-    if (_filteredResults.isEmpty) return _buildEmptyState();
+    if (_filteredResults.isEmpty) {
+      return RefreshIndicator(
+        onRefresh: () => _load(force: true),
+        color: FlexColors.primary500,
+        child: ListView(
+          physics: const AlwaysScrollableScrollPhysics(),
+          children: [
+            SizedBox(height: MediaQuery.of(context).size.height * 0.2),
+            _buildEmptyState(),
+          ],
+        ),
+      );
+    }
 
-    return AdaptiveGrid<Listing>(
-      items: _filteredResults,
-      mobileCrossAxisCount: 1,
-      tabletCrossAxisCount: 2,
-      desktopCrossAxisCount: 3,
-      largeDesktopCrossAxisCount: 4,
-      mainAxisSpacing: 12,
-      crossAxisSpacing: 12,
-      childAspectRatio: context.isMobile ? 0.92 : 0.8,
-      padding: const EdgeInsets.symmetric(vertical: 8),
-      itemBuilder: (context, listing, i) => ListingCard(listing: listing),
+    return RefreshIndicator(
+      onRefresh: () => _load(force: true),
+      color: FlexColors.primary500,
+      child: AdaptiveGrid<Listing>(
+        items: _filteredResults,
+        physics: const AlwaysScrollableScrollPhysics(),
+        mobileCrossAxisCount: 1,
+        tabletCrossAxisCount: 2,
+        desktopCrossAxisCount: 3,
+        largeDesktopCrossAxisCount: 4,
+        mainAxisSpacing: 12,
+        crossAxisSpacing: 12,
+        childAspectRatio: context.isMobile ? 0.92 : 0.8,
+        padding: const EdgeInsets.symmetric(vertical: 8),
+        itemBuilder: (context, listing, i) => ListingCard(listing: listing),
+      ),
     );
   }
 

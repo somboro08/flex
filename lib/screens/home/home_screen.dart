@@ -11,6 +11,7 @@ import '../../services/cache_service.dart';
 import '../../repositories/listing_repository.dart';
 import '../../repositories/favorite_repository.dart';
 import '../../widgets/listing_card.dart';
+import '../../shared/widgets/skeleton.dart';
 import '../../core/responsive/breakpoints.dart';
 import '../../core/responsive/content_container.dart';
 import '../../shared/widgets/adaptive_grid.dart';
@@ -31,6 +32,7 @@ class _HomeScreenState extends State<HomeScreen> {
   final _listingRepo = ListingRepository();
   final _favRepo = FavoriteRepository();
   Map<String, int> _stats = {};
+  bool _isLoading = true;
 
   final _placeholders = ['Ville, quartier...', 'Budget ?', 'Catégorie ?', 'WiFi, parking...'];
 
@@ -62,60 +64,120 @@ class _HomeScreenState extends State<HomeScreen> {
     }
   }
 
-  Future<void> _refresh() async {
+  Future<void> _refresh({bool force = false}) async {
     final cache = CacheService();
+
+    // 1) Afficher immédiatement ce que l'on connaît déjà (mémoire puis disque)
+    if (_featuredListings.isEmpty) {
+      final memory = _listingRepo.peekListings();
+      if (memory != null) {
+        if (mounted) {
+          setState(() {
+            _featuredListings = memory;
+            _isLoading = false;
+          });
+        }
+      } else {
+        final cached = await cache.getListings();
+        if (cached != null && mounted) {
+          final listings = cached
+              .map((j) => Listing.fromJson(j as Map<String, dynamic>))
+              .toList();
+          setState(() {
+            _featuredListings = listings;
+            _isLoading = false;
+          });
+        }
+      }
+    }
+
+    // 2) Données fraîches et rafraîchissement non demandé : pas d'appel réseau.
+    if (!force &&
+        _featuredListings.isNotEmpty &&
+        _listingRepo.hasFreshListings()) {
+      Map<String, dynamic>? stats;
+      try {
+        // getStats renvoie le cache mémoire s'il est encore frais.
+        stats = await _listingRepo.getStats();
+      } catch (e) {
+        debugPrint('Error reading cached stats: $e');
+      }
+      await _loadFavoritesAndRecents();
+      if (!mounted) return;
+      setState(() {
+        if (stats != null) _stats = _parseStats(stats);
+        _isLoading = false;
+      });
+      return;
+    }
+
+    // 3) Chargement réseau
     try {
-      final listings = await _listingRepo.getListings();
+      final listings = await _listingRepo.getListings(forceRefresh: force);
       await cache.saveListings(listings.map((l) => l.toJson()).toList());
 
       Map<String, dynamic>? stats;
       try {
-        stats = await _listingRepo.getStats();
+        stats = await _listingRepo.getStats(forceRefresh: force);
       } catch (e) {
         debugPrint('Error fetching stats: $e');
       }
 
-      Set<String> favs;
-      if (AuthService().isLoggedIn) {
-        try {
-          favs = (await _favRepo.getFavorites()).map((l) => l.id).toSet();
-        } catch (e) {
-          debugPrint('Error fetching favorites: $e');
-          favs = {};
-        }
-      } else {
-        favs = (await StorageService.getFavorites()).toSet();
-      }
+      await _loadFavoritesAndRecents(listings: listings);
 
-      final recentIds = await StorageService.getRecentViews();
       if (!mounted) return;
       setState(() {
         _featuredListings = listings;
-        _favorites = favs;
-        _recentlyViewed = listings.where((l) => recentIds.contains(l.id)).toList();
         _stats = _parseStats(stats);
+        _isLoading = false;
       });
     } catch (e) {
       debugPrint('Error loading listings — trying cache: $e');
       final cached = await cache.getListings();
       if (cached != null && mounted) {
-        final listings = cached.map((j) => Listing.fromJson(j as Map<String, dynamic>)).toList();
-        final recentIds = await StorageService.getRecentViews();
+        final listings = cached
+            .map((j) => Listing.fromJson(j as Map<String, dynamic>))
+            .toList();
+        await _loadFavoritesAndRecents(listings: listings);
+        if (!mounted) return;
         setState(() {
           _featuredListings = listings;
-          _recentlyViewed = listings.where((l) => recentIds.contains(l.id)).toList();
+          _isLoading = false;
         });
-        if (mounted) {
-          ScaffoldMessenger.of(context).showSnackBar(
-            const SnackBar(
-              content: Text('📴 Mode hors-ligne — données du cache affichées'),
-              duration: Duration(seconds: 3),
-              backgroundColor: FlexColors.primary500,
-            ),
-          );
-        }
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text('📴 Mode hors-ligne — données du cache affichées'),
+            duration: Duration(seconds: 3),
+            backgroundColor: FlexColors.primary500,
+          ),
+        );
+      } else if (mounted) {
+        setState(() => _isLoading = false);
       }
     }
+  }
+
+  Future<void> _loadFavoritesAndRecents({List<Listing>? listings}) async {
+    final source = listings ?? _featuredListings;
+
+    Set<String> favs;
+    if (AuthService().isLoggedIn) {
+      try {
+        favs = (await _favRepo.getFavorites()).map((l) => l.id).toSet();
+      } catch (e) {
+        debugPrint('Error fetching favorites: $e');
+        favs = _favorites;
+      }
+    } else {
+      favs = (await StorageService.getFavorites()).toSet();
+    }
+
+    final recentIds = await StorageService.getRecentViews();
+    if (!mounted) return;
+    setState(() {
+      _favorites = favs;
+      _recentlyViewed = source.where((l) => recentIds.contains(l.id)).toList();
+    });
   }
 
   Map<String, int> _parseStats(Map<String, dynamic>? stats) {
@@ -144,9 +206,10 @@ class _HomeScreenState extends State<HomeScreen> {
   }
 
   Future<void> _toggleFavorite(String id) async {
+    final wasFavorite = _favorites.contains(id);
     try {
       if (AuthService().isLoggedIn) {
-        if (_favorites.contains(id)) {
+        if (wasFavorite) {
           await _favRepo.removeFavorite(id);
         } else {
           await _favRepo.addFavorite(id);
@@ -154,7 +217,14 @@ class _HomeScreenState extends State<HomeScreen> {
       } else {
         await StorageService.toggleFavorite(id);
       }
-      await _refresh();
+      if (!mounted) return;
+      setState(() {
+        if (wasFavorite) {
+          _favorites.remove(id);
+        } else {
+          _favorites.add(id);
+        }
+      });
     } catch (e) {
       debugPrint('Favorite toggle error: $e');
       if (!mounted) return;
@@ -176,7 +246,7 @@ class _HomeScreenState extends State<HomeScreen> {
 
     return SafeArea(
       child: RefreshIndicator(
-        onRefresh: _refresh,
+        onRefresh: () => _refresh(force: true),
         color: FlexColors.primary500,
         child: CustomScrollView(
           slivers: [
@@ -477,30 +547,83 @@ class _HomeScreenState extends State<HomeScreen> {
             ),
 
             // ── Adaptive listings grid ──────────────────────
-            SliverToBoxAdapter(
-              child: AdaptiveContentContainer(
-                child: AdaptiveGrid<Listing>(
-                  items: _featuredListings,
-                  shrinkWrap: true,
-                  physics: const NeverScrollableScrollPhysics(),
-                  mobileCrossAxisCount: 1,
-                  tabletCrossAxisCount: 2,
-                  desktopCrossAxisCount: 3,
-                  largeDesktopCrossAxisCount: 4,
-                  mainAxisSpacing: FlexSpacing.md,
-                  crossAxisSpacing: FlexSpacing.md,
-                  childAspectRatio: context.isMobile ? 0.95 : 0.82,
-                  itemBuilder: (context, listing, i) => ListingCard(
-                    listing: listing,
-                    isFavorite: _favorites.contains(listing.id),
+            if (_isLoading && _featuredListings.isEmpty)
+              SliverToBoxAdapter(
+                child: AdaptiveContentContainer(
+                  child: ListingGridSkeleton(
+                    count: 4,
+                    childAspectRatio: context.isMobile ? 0.95 : 0.82,
+                  ),
+                ),
+              )
+            else if (_featuredListings.isEmpty)
+              SliverToBoxAdapter(
+                child: AdaptiveContentContainer(
+                  child: _buildEmptyState(isDark),
+                ),
+              )
+            else
+              SliverToBoxAdapter(
+                child: AdaptiveContentContainer(
+                  child: AdaptiveGrid<Listing>(
+                    items: _featuredListings,
+                    shrinkWrap: true,
+                    physics: const NeverScrollableScrollPhysics(),
+                    mobileCrossAxisCount: 1,
+                    tabletCrossAxisCount: 2,
+                    desktopCrossAxisCount: 3,
+                    largeDesktopCrossAxisCount: 4,
+                    mainAxisSpacing: FlexSpacing.md,
+                    crossAxisSpacing: FlexSpacing.md,
+                    childAspectRatio: context.isMobile ? 0.95 : 0.82,
+                    itemBuilder: (context, listing, i) => ListingCard(
+                      listing: listing,
+                      isFavorite: _favorites.contains(listing.id),
+                      onFavoriteChanged: (isFav) {
+                        setState(() {
+                          if (isFav) {
+                            _favorites.add(listing.id);
+                          } else {
+                            _favorites.remove(listing.id);
+                          }
+                        });
+                      },
+                    ),
                   ),
                 ),
               ),
-            ),
 
             const SliverToBoxAdapter(child: SizedBox(height: FlexSpacing.xl)),
           ],
         ),
+      ),
+    );
+  }
+
+  Widget _buildEmptyState(bool isDark) {
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: FlexSpacing.xxl),
+      child: Column(
+        children: [
+          Icon(
+            Icons.home_work_outlined,
+            size: 64,
+            color: isDark ? FlexColors.neutral700 : FlexColors.neutral300,
+          ),
+          const SizedBox(height: 12),
+          Text(
+            'Aucun logement disponible',
+            style: FlexTextStyles.h3.copyWith(
+              color: isDark ? FlexColors.neutral200 : FlexColors.neutral700,
+            ),
+          ),
+          const SizedBox(height: 6),
+          Text(
+            'Tirez vers le bas pour rafraîchir.',
+            style: FlexTextStyles.body.copyWith(color: FlexColors.neutral500),
+            textAlign: TextAlign.center,
+          ),
+        ],
       ),
     );
   }

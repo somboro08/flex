@@ -9,13 +9,21 @@ import '../repositories/favorite_repository.dart';
 import 'flex_badge.dart';
 import 'listing_detail_bottom_sheet.dart';
 import '../shared/widgets/adaptive_overlay.dart';
+import '../shared/widgets/skeleton.dart';
 
 class ListingCard extends StatefulWidget {
   final Listing listing;
   final VoidCallback? onTap;
   final bool isFavorite;
+  final ValueChanged<bool>? onFavoriteChanged;
 
-  const ListingCard({super.key, required this.listing, this.onTap, this.isFavorite = false});
+  const ListingCard({
+    super.key,
+    required this.listing,
+    this.onTap,
+    this.isFavorite = false,
+    this.onFavoriteChanged,
+  });
 
   @override
   State<ListingCard> createState() => _ListingCardState();
@@ -31,6 +39,14 @@ class _ListingCardState extends State<ListingCard> {
     _isFavorite = widget.isFavorite;
   }
 
+  @override
+  void didUpdateWidget(covariant ListingCard oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.isFavorite != widget.isFavorite) {
+      _isFavorite = widget.isFavorite;
+    }
+  }
+
   void _toggleFav() async {
     try {
       if (AuthService().isLoggedIn) {
@@ -44,6 +60,7 @@ class _ListingCardState extends State<ListingCard> {
       }
       if (!mounted) return;
       setState(() => _isFavorite = !_isFavorite);
+      widget.onFavoriteChanged?.call(_isFavorite);
     } catch (e) {
       debugPrint('Favorite toggle error: $e');
     }
@@ -76,20 +93,19 @@ class _ListingCardState extends State<ListingCard> {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            // Image placeholder
+            // Image (pleine largeur de la carte)
             Flexible(
               fit: FlexFit.loose,
-              child: Stack(
-                children: [
-                  Container(
-                    height: 170,
-                    decoration: BoxDecoration(
+              child: SizedBox(
+                width: double.infinity,
+                height: 170,
+                child: Stack(
+                  fit: StackFit.expand,
+                  children: [
+                    Container(
                       color: isDark ? FlexColors.neutral700 : FlexColors.neutral100,
-                      borderRadius: const BorderRadius.vertical(
-                        top: Radius.circular(FlexRadius.lg),
-                      ),
                     ),
-                    child: ClipRRect(
+                    ClipRRect(
                       borderRadius: const BorderRadius.vertical(
                         top: Radius.circular(FlexRadius.lg),
                       ),
@@ -98,10 +114,19 @@ class _ListingCardState extends State<ListingCard> {
                           : Image.network(
                               widget.listing.photos.first,
                               fit: BoxFit.cover,
+                              width: double.infinity,
+                              height: double.infinity,
+                              loadingBuilder: (context, child, progress) {
+                                if (progress == null) return child;
+                                return const SkeletonBox(
+                                  width: double.infinity,
+                                  height: double.infinity,
+                                  borderRadius: BorderRadius.zero,
+                                );
+                              },
                               errorBuilder: (_, __, ___) => _imagePlaceholder(isDark),
                             ),
                     ),
-                  ),
 
                 // Favorite button
                 Positioned(
@@ -218,6 +243,7 @@ class _ListingCardState extends State<ListingCard> {
               ],
             ),
           ),
+        ),
 
               // Content
               Padding(

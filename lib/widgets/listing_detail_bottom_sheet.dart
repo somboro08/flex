@@ -6,6 +6,7 @@ import 'package:latlong2/latlong.dart';
 import '../theme/flex_theme.dart';
 import '../models/models.dart';
 import 'flex_badge.dart';
+import '../shared/widgets/skeleton.dart';
 
 class ListingDetailBottomSheet extends StatefulWidget {
   final Listing listing;
@@ -23,6 +24,7 @@ class _ListingDetailBottomSheetState extends State<ListingDetailBottomSheet> {
   @override
   void dispose() {
     _imageController.dispose();
+    _mainPageController.dispose();
     super.dispose();
   }
 
@@ -147,14 +149,43 @@ class _ListingDetailBottomSheetState extends State<ListingDetailBottomSheet> {
                 ),
 
                 const SizedBox(height: FlexSpacing.lg),
-                CertificationBadge(status: widget.listing.certification),
-                const SizedBox(height: FlexSpacing.lg),
-
                 Row(
                   children: [
-                    _buildInfoChip(Icons.door_front_door_outlined, '${widget.listing.nombreChambres} Chambres', isDark),
-                    const SizedBox(width: 12),
-                    _buildInfoChip(Icons.person_outline_rounded, '2-4 Personnes', isDark),
+                    CertificationBadge(status: widget.listing.certification),
+                    const SizedBox(width: 8),
+                    _buildAvailabilityChip(isDark),
+                  ],
+                ),
+                const SizedBox(height: FlexSpacing.lg),
+
+                // Adresse complète
+                Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    const Icon(Icons.place_outlined, size: 16, color: FlexColors.neutral400),
+                    const SizedBox(width: 6),
+                    Expanded(
+                      child: Text(
+                        widget.listing.fullAddress,
+                        style: FlexTextStyles.body.copyWith(
+                          color: isDark ? FlexColors.neutral400 : FlexColors.neutral600,
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: FlexSpacing.md),
+
+                Wrap(
+                  spacing: 12,
+                  runSpacing: 12,
+                  children: [
+                    _buildInfoChip(Icons.home_work_outlined, widget.listing.typeLabel, isDark),
+                    _buildInfoChip(
+                      Icons.door_front_door_outlined,
+                      '${widget.listing.nombreChambres} chambre${widget.listing.nombreChambres > 1 ? 's' : ''}',
+                      isDark,
+                    ),
                   ],
                 ),
 
@@ -167,7 +198,9 @@ class _ListingDetailBottomSheetState extends State<ListingDetailBottomSheet> {
                 ),
                 const SizedBox(height: FlexSpacing.sm),
                 Text(
-                  widget.listing.description,
+                  widget.listing.description.trim().isEmpty
+                      ? 'Aucune description fournie.'
+                      : widget.listing.description,
                   style: FlexTextStyles.body.copyWith(
                     color: isDark ? FlexColors.neutral400 : FlexColors.neutral600,
                     height: 1.6,
@@ -182,11 +215,17 @@ class _ListingDetailBottomSheetState extends State<ListingDetailBottomSheet> {
                   ),
                 ),
                 const SizedBox(height: FlexSpacing.md),
-                Wrap(
-                  spacing: 12,
-                  runSpacing: 12,
-                  children: widget.listing.equipements.map((e) => _buildEquipItem(e, isDark)).toList(),
-                ),
+                if (widget.listing.equipements.isEmpty)
+                  Text(
+                    'Aucun équipement renseigné.',
+                    style: FlexTextStyles.body.copyWith(color: FlexColors.neutral500),
+                  )
+                else
+                  Wrap(
+                    spacing: 12,
+                    runSpacing: 12,
+                    children: widget.listing.equipements.map((e) => _buildEquipItem(e, isDark)).toList(),
+                  ),
                 const SizedBox(height: 40),
               ],
             ),
@@ -226,7 +265,7 @@ class _ListingDetailBottomSheetState extends State<ListingDetailBottomSheet> {
                 ),
                 const SizedBox(height: 8),
                 Text(
-                  '${widget.listing.quartier}, ${widget.listing.ville}',
+                  widget.listing.fullAddress,
                   style: FlexTextStyles.bodyLarge.copyWith(
                     color: FlexColors.primary500,
                     fontWeight: FontWeight.w600,
@@ -298,9 +337,24 @@ class _ListingDetailBottomSheetState extends State<ListingDetailBottomSheet> {
   }
 
   Widget _buildImageHeader(bool isDark, Size size) {
-    final List<String> photos = widget.listing.photos.isEmpty 
-        ? ['placeholder1', 'placeholder2', 'placeholder3'] 
-        : widget.listing.photos;
+    final photos = widget.listing.photos
+        .where((p) => p.trim().isNotEmpty)
+        .toList(growable: false);
+
+    if (photos.isEmpty) {
+      return Container(
+        height: 250,
+        width: double.infinity,
+        color: isDark ? FlexColors.neutral800 : FlexColors.neutral200,
+        child: Center(
+          child: Icon(
+            Icons.home_work_rounded,
+            size: 64,
+            color: isDark ? FlexColors.neutral700 : FlexColors.neutral300,
+          ),
+        ),
+      );
+    }
 
     return Stack(
       children: [
@@ -310,17 +364,27 @@ class _ListingDetailBottomSheetState extends State<ListingDetailBottomSheet> {
             controller: _imageController,
             itemCount: photos.length,
             itemBuilder: (context, index) {
-              return Container(
-                margin: const EdgeInsets.symmetric(horizontal: 4),
-                decoration: BoxDecoration(
+              return Image.network(
+                photos[index],
+                fit: BoxFit.cover,
+                width: double.infinity,
+                height: double.infinity,
+                loadingBuilder: (context, child, progress) {
+                  if (progress == null) return child;
+                  return const SkeletonBox(
+                    width: double.infinity,
+                    height: double.infinity,
+                    borderRadius: BorderRadius.zero,
+                  );
+                },
+                errorBuilder: (_, __, ___) => Container(
                   color: isDark ? FlexColors.neutral800 : FlexColors.neutral200,
-                  borderRadius: BorderRadius.circular(FlexRadius.lg),
-                ),
-                child: Center(
-                  child: Icon(
-                    Icons.home_work_rounded,
-                    size: 64,
-                    color: isDark ? FlexColors.neutral700 : FlexColors.neutral300,
+                  child: Center(
+                    child: Icon(
+                      Icons.broken_image_rounded,
+                      size: 48,
+                      color: isDark ? FlexColors.neutral700 : FlexColors.neutral300,
+                    ),
                   ),
                 ),
               );
@@ -351,6 +415,36 @@ class _ListingDetailBottomSheetState extends State<ListingDetailBottomSheet> {
     );
   }
 
+  Widget _buildAvailabilityChip(bool isDark) {
+    final available = widget.listing.isDisponible;
+    final color = available ? FlexColors.success : FlexColors.error;
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+      decoration: BoxDecoration(
+        color: color.withOpacity(0.1),
+        borderRadius: BorderRadius.circular(FlexRadius.md),
+      ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Icon(
+            available ? Icons.check_circle_rounded : Icons.cancel_rounded,
+            size: 14,
+            color: color,
+          ),
+          const SizedBox(width: 4),
+          Text(
+            available ? 'Disponible' : 'Indisponible',
+            style: FlexTextStyles.caption.copyWith(
+              color: color,
+              fontWeight: FontWeight.w600,
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
   Widget _buildRatingBadge() {
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
@@ -359,15 +453,21 @@ class _ListingDetailBottomSheetState extends State<ListingDetailBottomSheet> {
         borderRadius: BorderRadius.circular(FlexRadius.md),
       ),
       child: Row(
+        mainAxisSize: MainAxisSize.min,
         children: [
           const Icon(Icons.star_rounded, size: 18, color: FlexColors.warning),
           const SizedBox(width: 4),
           Text(
-            widget.listing.note.toString(),
+            widget.listing.note.toStringAsFixed(1),
             style: FlexTextStyles.label.copyWith(
               color: FlexColors.warning,
               fontWeight: FontWeight.bold,
             ),
+          ),
+          const SizedBox(width: 2),
+          Text(
+            '(${widget.listing.nombreAvis})',
+            style: FlexTextStyles.caption.copyWith(color: FlexColors.neutral500),
           ),
         ],
       ),
