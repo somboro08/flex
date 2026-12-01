@@ -11,6 +11,8 @@ import '../../services/cache_service.dart';
 import '../../repositories/listing_repository.dart';
 import '../../repositories/favorite_repository.dart';
 import '../../widgets/listing_card.dart';
+import '../../core/data/listing_categories.dart';
+import '../../shared/widgets/listing_photo.dart';
 import '../../shared/widgets/skeleton.dart';
 import '../../core/responsive/breakpoints.dart';
 import '../../core/responsive/content_container.dart';
@@ -35,17 +37,6 @@ class _HomeScreenState extends State<HomeScreen> {
   bool _isLoading = true;
 
   final _placeholders = ['Ville, quartier...', 'Budget ?', 'Catégorie ?', 'WiFi, parking...'];
-
-  final List<_CategoryData> _categories = [
-    _CategoryData('Location', Icons.home_rounded, '120+', 'location', imageUrl: 'https://images.unsplash.com/photo-1522708323590-d24dbb6b0267?w=500&auto=format&fit=crop&q=80'),
-    _CategoryData('Cohabitation', Icons.people_rounded, '45+', 'cohabitation', imageUrl: 'https://images.unsplash.com/photo-1529156069898-49953e39b3ac?w=500&auto=format&fit=crop&q=80'),
-    _CategoryData('Court séjour', Icons.flash_on_rounded, '80+', 'court_sejour', imageUrl: 'https://images.unsplash.com/photo-1566073771259-6a8506099945?w=500&auto=format&fit=crop&q=80'),
-    _CategoryData('~ 10 000 FCFA', Icons.monetization_on_rounded, '200+', 'petit_budget', imageUrl: 'https://images.unsplash.com/photo-1598928506311-c55ded91a20c?w=500&auto=format&fit=crop&q=80'),
-    _CategoryData('Villa', Icons.villa_rounded, '25+', 'villa', imageUrl: 'https://images.unsplash.com/photo-1613977257363-707ba9348227?w=500&auto=format&fit=crop&q=80'),
-    _CategoryData('Espace', Icons.event_rounded, '15+', 'espace', imageUrl: 'https://images.unsplash.com/photo-1519167758481-83f550bb49b3?w=500&auto=format&fit=crop&q=80'),
-    _CategoryData('Club', Icons.nightlife_rounded, '10+', 'club', imageUrl: 'https://images.unsplash.com/photo-1572116469696-31de0f17cc34?w=500&auto=format&fit=crop&q=80'),
-    _CategoryData('Mon budget', Icons.calculate_rounded, '💰', 'budget', isBudget: true, imageUrl: 'https://images.unsplash.com/photo-1554224155-8d04cb21cd6c?w=500&auto=format&fit=crop&q=80'),
-  ];
 
   List<Listing> _featuredListings = [];
 
@@ -404,22 +395,25 @@ class _HomeScreenState extends State<HomeScreen> {
                         height: 210,
                         child: ListView.separated(
                           scrollDirection: Axis.horizontal,
-                          itemCount: _categories.length,
+                          itemCount: ListingCategories.all.length,
                           separatorBuilder: (_, __) => const SizedBox(width: 10),
-                          itemBuilder: (_, i) => _CategoryCard(
-                            category: _categories[i],
-                            countOverride: _categoryCount(_categories[i].route),
-                            isDark: isDark,
-                            onTap: () {
-                              if (_categories[i].route == 'budget') {
-                                context.push('/budget-search');
-                              } else {
-                                context.push(
-                                  '/category/${Uri.encodeComponent(_categories[i].label)}',
-                                );
-                              }
-                            },
-                          ),
+                          itemBuilder: (_, i) {
+                            final category = ListingCategories.all[i];
+                            return _CategoryCard(
+                              category: category,
+                              countOverride: _categoryCount(category.route),
+                              isDark: isDark,
+                              onTap: () {
+                                if (category.isBudget) {
+                                  context.push('/budget-search');
+                                } else {
+                                  context.push(
+                                    '/category/${Uri.encodeComponent(category.label)}',
+                                  );
+                                }
+                              },
+                            );
+                          },
                         ),
                       ),
                       const SizedBox(height: FlexSpacing.lg),
@@ -460,18 +454,14 @@ class _HomeScreenState extends State<HomeScreen> {
                                       children: [
                                         Expanded(
                                           child: Stack(
+                                            fit: StackFit.expand,
                                             children: [
-                                              Container(
-                                                decoration: BoxDecoration(
-                                                  color: isDark ? FlexColors.neutral700 : FlexColors.neutral100,
-                                                  borderRadius: const BorderRadius.vertical(top: Radius.circular(11)),
-                                                  image: l.photos.isNotEmpty
-                                                      ? DecorationImage(image: NetworkImage(l.photos.first), fit: BoxFit.cover)
-                                                      : null,
+                                              ClipRRect(
+                                                borderRadius: const BorderRadius.vertical(top: Radius.circular(11)),
+                                                child: ListingPhoto(
+                                                  listing: l,
+                                                  placeholderIcon: Icons.home_rounded,
                                                 ),
-                                                child: l.photos.isEmpty
-                                                    ? const Center(child: Icon(Icons.home_rounded, size: 32))
-                                                    : null,
                                               ),
                                               Positioned(
                                                 top: 6, right: 6,
@@ -639,26 +629,8 @@ class _HomeScreenState extends State<HomeScreen> {
 //  Internal data / widgets
 // ─────────────────────────────────────────────
 
-class _CategoryData {
-  final String label;
-  final IconData icon;
-  final String count;
-  final String route;
-  final bool isBudget;
-  final String imageUrl;
-
-  const _CategoryData(
-    this.label,
-    this.icon,
-    this.count,
-    this.route, {
-    this.isBudget = false,
-    required this.imageUrl,
-  });
-}
-
 class _CategoryCard extends StatelessWidget {
-  final _CategoryData category;
+  final ListingCategory category;
   final bool isDark;
   final VoidCallback onTap;
   final String? countOverride;
@@ -700,7 +672,32 @@ class _CategoryCard extends StatelessWidget {
               child: Image.network(
                 category.imageUrl,
                 fit: BoxFit.cover,
-                errorBuilder: (_, __, ___) => Container(color: FlexColors.primary500.withOpacity(0.2)),
+                width: double.infinity,
+                height: double.infinity,
+                loadingBuilder: (context, child, progress) {
+                  if (progress == null) return child;
+                  return const SkeletonBox(
+                    width: double.infinity,
+                    height: double.infinity,
+                    borderRadius: BorderRadius.zero,
+                  );
+                },
+                errorBuilder: (_, __, ___) => Container(
+                  decoration: const BoxDecoration(
+                    gradient: LinearGradient(
+                      begin: Alignment.topLeft,
+                      end: Alignment.bottomRight,
+                      colors: [FlexColors.primary500, FlexColors.primary700],
+                    ),
+                  ),
+                  child: Center(
+                    child: Icon(
+                      category.icon,
+                      size: 48,
+                      color: Colors.white.withValues(alpha: 0.35),
+                    ),
+                  ),
+                ),
               ),
             ),
             Positioned.fill(

@@ -5,6 +5,9 @@ import '../../theme/flex_theme.dart';
 import '../../models/models.dart';
 import '../../utils/rental_utils.dart';
 import '../../repositories/listing_repository.dart';
+import '../../core/data/listing_categories.dart';
+import '../../shared/widgets/category_hero.dart';
+import '../../shared/widgets/listing_photo.dart';
 import '../../shared/widgets/skeleton.dart';
 
 class BudgetSearchScreen extends StatefulWidget {
@@ -16,6 +19,9 @@ class BudgetSearchScreen extends StatefulWidget {
 
 class _BudgetSearchScreenState extends State<BudgetSearchScreen> {
   final _budgetController = TextEditingController();
+  final _scrollController = ScrollController();
+  final _formKey = GlobalKey();
+  final _resultsKey = GlobalKey();
   int? _budget;
   bool _hasSearched = false;
   bool _isLoading = false;
@@ -26,7 +32,19 @@ class _BudgetSearchScreenState extends State<BudgetSearchScreen> {
   @override
   void dispose() {
     _budgetController.dispose();
+    _scrollController.dispose();
     super.dispose();
+  }
+
+  void _handleSeeOffer() {
+    final key = _hasSearched ? _resultsKey : _formKey;
+    final context = key.currentContext;
+    if (context == null) return;
+    Scrollable.ensureVisible(
+      context,
+      duration: const Duration(milliseconds: 450),
+      curve: Curves.easeInOut,
+    );
   }
 
   @override
@@ -48,12 +66,28 @@ class _BudgetSearchScreenState extends State<BudgetSearchScreen> {
         onRefresh: _search,
         color: FlexColors.primary500,
         child: SingleChildScrollView(
+          controller: _scrollController,
           physics: const AlwaysScrollableScrollPhysics(),
-          padding: const EdgeInsets.all(FlexSpacing.md),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Container(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              CategoryHero(
+                title: ListingCategories.budget.label,
+                subtitle: ListingCategories.budget.heroSubtitle,
+                imageUrl: ListingCategories.budget.imageUrl,
+                icon: ListingCategories.budget.icon,
+                badgeText: _hasSearched
+                    ? '${_results.length} offre${_results.length > 1 ? 's' : ''}'
+                    : null,
+                onButtonPressed: _handleSeeOffer,
+              ),
+              Padding(
+                key: _formKey,
+                padding: const EdgeInsets.all(FlexSpacing.md),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Container(
               clipBehavior: Clip.antiAlias,
               decoration: BoxDecoration(
                 borderRadius: BorderRadius.circular(FlexRadius.lg),
@@ -145,6 +179,7 @@ class _BudgetSearchScreenState extends State<BudgetSearchScreen> {
             if (_hasSearched) ...[
               const SizedBox(height: 20),
               Row(
+                key: _resultsKey,
                 children: [
                   Text('${results.length} résultat(s)', style: TextStyle(fontWeight: FontWeight.w600, fontSize: 15, color: isDark ? FlexColors.neutral0 : FlexColors.neutral800)),
                   const Spacer(),
@@ -177,7 +212,10 @@ class _BudgetSearchScreenState extends State<BudgetSearchScreen> {
             ],
           ],
         ),
-      ),
+              ),
+            ],
+          ),
+        ),
       ),
     );
   }
@@ -258,41 +296,11 @@ class _BudgetSearchScreenState extends State<BudgetSearchScreen> {
           children: [
             ClipRRect(
               borderRadius: BorderRadius.circular(10),
-              child: listing.photos.isEmpty
-                  ? Container(
-                      width: 64,
-                      height: 64,
-                      color: isDark ? FlexColors.neutral700 : FlexColors.neutral100,
-                      child: Icon(
-                        Icons.home_rounded,
-                        color: isDark ? FlexColors.neutral500 : FlexColors.neutral300,
-                        size: 24,
-                      ),
-                    )
-                  : Image.network(
-                      listing.photos.first,
-                      width: 64,
-                      height: 64,
-                      fit: BoxFit.cover,
-                      loadingBuilder: (context, child, progress) {
-                        if (progress == null) return child;
-                        return const SkeletonBox(
-                          width: 64,
-                          height: 64,
-                          borderRadius: BorderRadius.zero,
-                        );
-                      },
-                      errorBuilder: (_, __, ___) => Container(
-                        width: 64,
-                        height: 64,
-                        color: isDark ? FlexColors.neutral700 : FlexColors.neutral100,
-                        child: const Icon(
-                          Icons.broken_image_rounded,
-                          color: FlexColors.neutral400,
-                          size: 24,
-                        ),
-                      ),
-                    ),
+              child: SizedBox(
+                width: 64,
+                height: 64,
+                child: ListingPhoto(listing: listing),
+              ),
             ),
             const SizedBox(width: 12),
             Expanded(

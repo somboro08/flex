@@ -6,6 +6,7 @@ import 'package:latlong2/latlong.dart';
 import '../theme/flex_theme.dart';
 import '../models/models.dart';
 import 'flex_badge.dart';
+import '../shared/widgets/listing_photo.dart';
 import '../shared/widgets/skeleton.dart';
 
 class ListingDetailBottomSheet extends StatefulWidget {
@@ -342,16 +343,12 @@ class _ListingDetailBottomSheetState extends State<ListingDetailBottomSheet> {
         .toList(growable: false);
 
     if (photos.isEmpty) {
-      return Container(
+      return SizedBox(
         height: 250,
         width: double.infinity,
-        color: isDark ? FlexColors.neutral800 : FlexColors.neutral200,
-        child: Center(
-          child: Icon(
-            Icons.home_work_rounded,
-            size: 64,
-            color: isDark ? FlexColors.neutral700 : FlexColors.neutral300,
-          ),
+        child: ListingPhoto(
+          listing: widget.listing,
+          placeholderIcon: Icons.home_work_rounded,
         ),
       );
     }

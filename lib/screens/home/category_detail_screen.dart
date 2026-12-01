@@ -2,8 +2,10 @@ import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 import '../../theme/flex_theme.dart';
 import '../../models/models.dart';
-import '../../utils/rental_utils.dart';
 import '../../repositories/listing_repository.dart';
+import '../../core/data/listing_categories.dart';
+import '../../shared/widgets/category_hero.dart';
+import '../../shared/widgets/listing_photo.dart';
 import '../../shared/widgets/skeleton.dart';
 import 'package:flutter_map/flutter_map.dart';
 import 'package:latlong2/latlong.dart';
@@ -23,6 +25,10 @@ class _CategoryDetailScreenState extends State<CategoryDetailScreen> {
   bool _isLoading = true;
 
   final _listingRepo = ListingRepository();
+  final _scrollController = ScrollController();
+  final _filterKey = GlobalKey();
+
+  late final ListingCategory _category;
   List<Listing> _listings = [];
 
   final _villes = ['Toutes', 'Parakou', 'Cotonou', 'Abomey', 'Natitingou', 'Porto-Novo'];
@@ -35,24 +41,9 @@ class _CategoryDetailScreenState extends State<CategoryDetailScreen> {
     'Porto-Novo': ['Tous', 'Akouédo', 'Djègan', 'Louho'],
   };
 
-  final _promos = [
-    _PromoData('Louez cette villa et obtenez 15% de réduction', 'Villa haut standing à partir de 150 000 FCFA/mois', FlexColors.primary500),
-    _PromoData('Réservation express - Économisez 20%', 'Court séjour à prix réduit dans nos chambres certifiées', const Color(0xFF8B5CF6)),
-    _PromoData('Cohabitation ? Payez moins cher', 'Partagez un logement et divisez le loyer par 2', const Color(0xFF10B981)),
-    _PromoData('Offre spéciale étudiant', '-25% sur votre première location avec Flex', const Color(0xFFF59E0B)),
-  ];
+  TypeLogement? _categoryType() => _category.type;
 
-  TypeLogement? _categoryType() {
-    switch (widget.category) {
-      case 'Cohabitation': return TypeLogement.cohabitation;
-      case 'Villa': return TypeLogement.villa;
-      case 'Espace': return TypeLogement.espace;
-      case 'Club': return TypeLogement.club;
-      default: return null;
-    }
-  }
-
-  bool _isShortStay() => widget.category == 'Court séjour';
+  bool _isShortStay() => _category.route == 'court_sejour';
 
   Future<void> _load({bool force = false}) async {
     final type = _categoryType()?.name;
@@ -88,6 +79,8 @@ class _CategoryDetailScreenState extends State<CategoryDetailScreen> {
   @override
   void initState() {
     super.initState();
+    _category = ListingCategories.byLabel(widget.category) ??
+        ListingCategories.location;
     final type = _categoryType()?.name;
     final cached = _listingRepo.peekListings(type: type);
     if (cached != null) {
@@ -99,10 +92,28 @@ class _CategoryDetailScreenState extends State<CategoryDetailScreen> {
     }
   }
 
+  @override
+  void dispose() {
+    _scrollController.dispose();
+    super.dispose();
+  }
+
+  void _scrollToResults() {
+    final context = _filterKey.currentContext;
+    if (context == null) return;
+    Scrollable.ensureVisible(
+      context,
+      duration: const Duration(milliseconds: 450),
+      curve: Curves.easeInOut,
+    );
+  }
+
   List<Listing> _getFilteredListings() {
     final catType = _categoryType();
+    final maxPrice = _category.maxPrice;
     return _listings.where((l) {
       if (catType != null && l.typeLogement != catType) return false;
+      if (maxPrice != null && l.prixParNuit > maxPrice) return false;
       if (_isShortStay() && l.prixParNuit > 10000) return false;
       if (_selectedVille != 'Toutes' && l.ville != _selectedVille) return false;
       if (_selectedQuartier != 'Tous' && l.quartier != _selectedQuartier) return false;
@@ -120,7 +131,7 @@ class _CategoryDetailScreenState extends State<CategoryDetailScreen> {
     return Scaffold(
       backgroundColor: bgColor,
       appBar: AppBar(
-        title: Text(widget.category, style: FlexTextStyles.h3),
+        title: Text(_category.label, style: FlexTextStyles.h3),
         leading: const BackButton(),
         backgroundColor: Colors.transparent,
         elevation: 0,
@@ -129,115 +140,74 @@ class _CategoryDetailScreenState extends State<CategoryDetailScreen> {
         onRefresh: () => _load(force: true),
         color: FlexColors.primary500,
         child: CustomScrollView(
-        slivers: [
-          SliverToBoxAdapter(child: _buildCarousel(isDark)),
-          SliverToBoxAdapter(child: _buildFilterBar(isDark, cardColor)),
-          if (_isLoading && _listings.isEmpty)
+          controller: _scrollController,
+          slivers: [
             SliverToBoxAdapter(
-              child: Padding(
-                padding: const EdgeInsets.symmetric(horizontal: FlexSpacing.md),
-                child: ListingGridSkeleton(
-                  count: 4,
-                  childAspectRatio: 0.95,
-                ),
-              ),
-            )
-          else if (_showMap)
-            SliverToBoxAdapter(child: _buildMap(isDark))
-          else if (filtered.isEmpty)
-            SliverToBoxAdapter(child: Padding(
-              padding: const EdgeInsets.all(48),
-              child: Column(
-                children: [
-                  Icon(Icons.search_off_rounded, size: 56, color: FlexColors.neutral300),
-                  const SizedBox(height: 12),
-                  Text('Aucun logement trouvé', style: TextStyle(fontSize: 15, fontWeight: FontWeight.w600, color: FlexColors.neutral500)),
-                ],
-              ),
-            ))
-          else
-            SliverPadding(
-              padding: const EdgeInsets.symmetric(horizontal: FlexSpacing.md),
-              sliver: SliverList(
-                delegate: SliverChildBuilderDelegate(
-                  (context, i) {
-                    final firstIndex = i * 2;
-                    final first = filtered[firstIndex];
-                    final second = firstIndex + 1 < filtered.length
-                        ? filtered[firstIndex + 1]
-                        : null;
-                    return Row(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Expanded(child: _buildListingCard(first, isDark, shift: 0)),
-                        const SizedBox(width: 10),
-                        Expanded(child: second != null ? _buildListingCard(second, isDark, shift: 24) : const SizedBox.shrink()),
-                      ],
-                    );
-                  },
-                  childCount: (filtered.length / 2).ceil(),
-                ),
+              child: CategoryHero(
+                title: _category.label,
+                subtitle: _category.heroSubtitle,
+                imageUrl: _category.imageUrl,
+                icon: _category.icon,
+                badgeText: _isLoading && _listings.isEmpty
+                    ? null
+                    : '${filtered.length} offre${filtered.length > 1 ? 's' : ''}',
+                onButtonPressed: _scrollToResults,
               ),
             ),
-          const SliverToBoxAdapter(child: SizedBox(height: 80)),
-        ],
-      ),
-      ),
-    );
-  }
-
-  Widget _buildCarousel(bool isDark) {
-    return SizedBox(
-      height: 180,
-      child: PageView.builder(
-        itemCount: _promos.length,
-        itemBuilder: (_, i) {
-          final p = _promos[i];
-          return Container(
-            margin: const EdgeInsets.fromLTRB(FlexSpacing.md, 4, FlexSpacing.md, FlexSpacing.md),
-            clipBehavior: Clip.antiAlias,
-            decoration: BoxDecoration(borderRadius: BorderRadius.circular(FlexRadius.lg)),
-            child: Stack(
-              children: [
-                Container(
-                  decoration: BoxDecoration(
-                    gradient: LinearGradient(colors: [p.color, p.color.withValues(alpha: 0.7)]),
+            SliverToBoxAdapter(
+              key: _filterKey,
+              child: _buildFilterBar(isDark, cardColor),
+            ),
+            if (_isLoading && _listings.isEmpty)
+              SliverToBoxAdapter(
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: FlexSpacing.md),
+                  child: ListingGridSkeleton(
+                    count: 4,
+                    childAspectRatio: 0.95,
                   ),
                 ),
-                Positioned.fill(
-                  child: CustomPaint(
-                    painter: GeometricBackgroundPainter(color: Colors.white, opacity: 0.08),
-                  ),
-                ),
-                Padding(
-                  padding: const EdgeInsets.all(20),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    mainAxisSize: MainAxisSize.max,
-                    children: [
-                    Flexible(
-                      child: Text(p.title, style: const TextStyle(color: Colors.white, fontSize: 16, fontWeight: FontWeight.w700), maxLines: 2, overflow: TextOverflow.ellipsis),
-                    ),
-                    const SizedBox(height: 4),
-                    Flexible(
-                      child: Text(p.subtitle, style: TextStyle(color: Colors.white.withValues(alpha: 0.8), fontSize: 12), maxLines: 2, overflow: TextOverflow.ellipsis),
-                    ),
-                    const Spacer(),
-                    Container(
-                      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 6),
-                      decoration: BoxDecoration(
-                        color: Colors.white.withValues(alpha: 0.2),
-                        borderRadius: BorderRadius.circular(20),
-                      ),
-                      child: const Text('Voir l\'offre', style: TextStyle(color: Colors.white, fontWeight: FontWeight.w600, fontSize: 12)),
-                    ),
+              )
+            else if (_showMap)
+              SliverToBoxAdapter(child: _buildMap(isDark))
+            else if (filtered.isEmpty)
+              SliverToBoxAdapter(child: Padding(
+                padding: const EdgeInsets.all(48),
+                child: Column(
+                  children: [
+                    Icon(Icons.search_off_rounded, size: 56, color: FlexColors.neutral300),
+                    const SizedBox(height: 12),
+                    Text('Aucun logement trouvé', style: TextStyle(fontSize: 15, fontWeight: FontWeight.w600, color: FlexColors.neutral500)),
                   ],
+                ),
+              ))
+            else
+              SliverPadding(
+                padding: const EdgeInsets.symmetric(horizontal: FlexSpacing.md),
+                sliver: SliverList(
+                  delegate: SliverChildBuilderDelegate(
+                    (context, i) {
+                      final firstIndex = i * 2;
+                      final first = filtered[firstIndex];
+                      final second = firstIndex + 1 < filtered.length
+                          ? filtered[firstIndex + 1]
+                          : null;
+                      return Row(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Expanded(child: _buildListingCard(first, isDark, shift: 0)),
+                          const SizedBox(width: 10),
+                          Expanded(child: second != null ? _buildListingCard(second, isDark, shift: 24) : const SizedBox.shrink()),
+                        ],
+                      );
+                    },
+                    childCount: (filtered.length / 2).ceil(),
                   ),
                 ),
-              ],
-            ),
-          );
-        },
+              ),
+            const SliverToBoxAdapter(child: SizedBox(height: 80)),
+          ],
+        ),
       ),
     );
   }
@@ -373,38 +343,7 @@ class _CategoryDetailScreenState extends State<CategoryDetailScreen> {
               Expanded(
                 child: ClipRRect(
                   borderRadius: BorderRadius.circular(8),
-                  child: listing.photos.isEmpty
-                      ? Container(
-                          width: double.infinity,
-                          color: isDark ? FlexColors.neutral700 : FlexColors.neutral100,
-                          child: Icon(
-                            Icons.home_rounded,
-                            color: isDark ? FlexColors.neutral500 : FlexColors.neutral300,
-                            size: 24,
-                          ),
-                        )
-                      : Image.network(
-                          listing.photos.first,
-                          fit: BoxFit.cover,
-                          width: double.infinity,
-                          height: double.infinity,
-                          loadingBuilder: (context, child, progress) {
-                            if (progress == null) return child;
-                            return const SkeletonBox(
-                              width: double.infinity,
-                              height: double.infinity,
-                              borderRadius: BorderRadius.zero,
-                            );
-                          },
-                          errorBuilder: (_, __, ___) => Container(
-                            color: isDark ? FlexColors.neutral700 : FlexColors.neutral100,
-                            child: const Icon(
-                              Icons.broken_image_rounded,
-                              color: FlexColors.neutral400,
-                              size: 24,
-                            ),
-                          ),
-                        ),
+                  child: ListingPhoto(listing: listing),
                 ),
               ),
               const SizedBox(height: 6),
@@ -430,9 +369,4 @@ class _CategoryDetailScreenState extends State<CategoryDetailScreen> {
       ),
     );
   }
-}
-
-class _PromoData {
-  final String title; final String subtitle; final Color color;
-  const _PromoData(this.title, this.subtitle, this.color);
 }

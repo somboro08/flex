@@ -8,6 +8,7 @@ import '../../services/auth_service.dart';
 import '../../repositories/favorite_repository.dart';
 import '../../widgets/flex_badge.dart';
 import '../../widgets/flex_map_widget.dart';
+import '../../shared/widgets/listing_photo.dart';
 import '../../shared/widgets/skeleton.dart';
 import '../../core/responsive/breakpoints.dart';
 import '../../core/responsive/content_container.dart';
@@ -189,9 +190,9 @@ class _ListingDetailScreenState extends State<ListingDetailScreen> {
                                   ),
                                 ),
                               )
-                            : Container(
-                                color: isDark ? FlexColors.neutral700 : FlexColors.neutral100,
-                                child: const Center(child: Icon(Icons.home_rounded, size: 80, color: FlexColors.neutral300)),
+                            : ListingPhoto(
+                                listing: listing,
+                                placeholderIcon: Icons.home_rounded,
                               ),
                       ),
                     ),
@@ -322,18 +323,9 @@ class _ListingDetailScreenState extends State<ListingDetailScreen> {
                           );
                         },
                       )
-                    : Center(
-                        child: Column(
-                          mainAxisAlignment: MainAxisAlignment.center,
-                          children: [
-                            const SizedBox(height: 60),
-                            Icon(Icons.home_rounded, size: 80,
-                              color: isDark ? FlexColors.neutral600 : FlexColors.neutral300),
-                            Text(listing.ville, style: FlexTextStyles.body.copyWith(
-                              color: isDark ? FlexColors.neutral500 : FlexColors.neutral400,
-                            )),
-                          ],
-                        ),
+                    : ListingPhoto(
+                        listing: listing,
+                        placeholderIcon: Icons.home_rounded,
                       ),
               ),
             ),

@@ -9,7 +9,7 @@ import '../repositories/favorite_repository.dart';
 import 'flex_badge.dart';
 import 'listing_detail_bottom_sheet.dart';
 import '../shared/widgets/adaptive_overlay.dart';
-import '../shared/widgets/skeleton.dart';
+import '../shared/widgets/listing_photo.dart';
 
 class ListingCard extends StatefulWidget {
   final Listing listing;
@@ -102,30 +102,11 @@ class _ListingCardState extends State<ListingCard> {
                 child: Stack(
                   fit: StackFit.expand,
                   children: [
-                    Container(
-                      color: isDark ? FlexColors.neutral700 : FlexColors.neutral100,
-                    ),
                     ClipRRect(
                       borderRadius: const BorderRadius.vertical(
                         top: Radius.circular(FlexRadius.lg),
                       ),
-                      child: widget.listing.photos.isEmpty
-                          ? _imagePlaceholder(isDark)
-                          : Image.network(
-                              widget.listing.photos.first,
-                              fit: BoxFit.cover,
-                              width: double.infinity,
-                              height: double.infinity,
-                              loadingBuilder: (context, child, progress) {
-                                if (progress == null) return child;
-                                return const SkeletonBox(
-                                  width: double.infinity,
-                                  height: double.infinity,
-                                  borderRadius: BorderRadius.zero,
-                                );
-                              },
-                              errorBuilder: (_, __, ___) => _imagePlaceholder(isDark),
-                            ),
+                      child: ListingPhoto(listing: widget.listing),
                     ),
 
                 // Favorite button
@@ -344,27 +325,6 @@ class _ListingCardState extends State<ListingCard> {
             ),
           ],
         ),
-      ),
-    );
-  }
-
-  Widget _imagePlaceholder(bool isDark) {
-    return Center(
-      child: Column(
-        mainAxisAlignment: MainAxisAlignment.center,
-        children: [
-          Icon(
-            Icons.home_rounded,
-            size: 48,
-            color: isDark ? FlexColors.neutral600 : FlexColors.neutral300,
-          ),
-          Text(
-            widget.listing.ville,
-            style: FlexTextStyles.caption.copyWith(
-              color: isDark ? FlexColors.neutral500 : FlexColors.neutral400,
-            ),
-          ),
-        ],
       ),
     );
   }
