@@ -12,6 +12,7 @@ import '../../shared/widgets/listing_photo.dart';
 import '../../shared/widgets/skeleton.dart';
 import '../../core/responsive/breakpoints.dart';
 import '../../core/responsive/content_container.dart';
+import '../../core/auth/auth_gate.dart';
 import 'visit_request_screen.dart';
 
 class ListingDetailScreen extends StatefulWidget {
@@ -68,10 +69,27 @@ class _ListingDetailScreenState extends State<ListingDetailScreen> {
     }
   }
 
-  void _goToBooking() {
+  Future<void> _goToBooking() async {
+    final allowed = await AuthGate.requireLogin(
+      context,
+      reason: 'Connectez-vous pour réserver ce logement.',
+    );
+    if (!allowed || !mounted) return;
     context.push(
       '/book/${widget.listing.id}',
       extra: widget.listing,
+    );
+  }
+
+  Future<void> _goToVisit() async {
+    final allowed = await AuthGate.requireLogin(
+      context,
+      reason: 'Connectez-vous pour demander une visite de ce logement.',
+    );
+    if (!allowed || !mounted) return;
+    Navigator.push(
+      context,
+      MaterialPageRoute(builder: (_) => VisitRequestScreen(listing: widget.listing)),
     );
   }
 
@@ -227,10 +245,7 @@ class _ListingDetailScreenState extends State<ListingDetailScreen> {
                     Row(
                       children: [
                         OutlinedButton(
-                          onPressed: () => Navigator.push(
-                            context,
-                            MaterialPageRoute(builder: (_) => VisitRequestScreen(listing: listing)),
-                          ),
+                          onPressed: _goToVisit,
                           style: OutlinedButton.styleFrom(padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 14)),
                           child: const Text('Demander une visite'),
                         ),
@@ -619,7 +634,7 @@ class _ListingDetailScreenState extends State<ListingDetailScreen> {
             ),
             const SizedBox(width: 8),
             OutlinedButton(
-              onPressed: () => Navigator.push(context, MaterialPageRoute(builder: (_) => VisitRequestScreen(listing: listing))),
+              onPressed: _goToVisit,
               style: OutlinedButton.styleFrom(padding: const EdgeInsets.symmetric(horizontal: 10)),
               child: const Text('Visite', style: TextStyle(fontSize: 12)),
             ),

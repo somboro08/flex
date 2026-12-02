@@ -41,13 +41,15 @@ GoRouter createAppRouter(AuthService authService) {
   return GoRouter(
     navigatorKey: _rootNavigatorKey,
     initialLocation: '/home',
+    // Le parcours est ouvert aux visiteurs : la connexion n'est exigée
+    // qu'au moment d'une action qui demande une identité (voir AuthGate).
+    // Chaque écran privé affiche son propre état « connexion requise ».
     redirect: (context, state) async {
       final location = state.matchedLocation;
       if (location == '/onboarding' || location == '/auth') return null;
       final prefs = await SharedPreferences.getInstance();
       final onboardingDone = prefs.getBool('onboarding_done') ?? false;
       if (!onboardingDone) return '/onboarding';
-      if (!authService.isLoggedIn) return '/auth';
       return null;
     },
     routes: [

@@ -6,8 +6,10 @@ import '../../repositories/rental_repository.dart';
 import '../../utils/rental_utils.dart';
 import '../../widgets/rental_progress_widget.dart';
 import '../../core/responsive/content_container.dart';
+import '../../core/auth/auth_gate.dart';
 import '../../shared/widgets/adaptive_overlay.dart';
 import '../../shared/widgets/adaptive_dialog_content.dart';
+import '../../shared/widgets/auth_required_view.dart';
 
 class LocataireRentalsScreen extends StatefulWidget {
   const LocataireRentalsScreen({super.key});
@@ -24,10 +26,18 @@ class _LocataireRentalsScreenState extends State<LocataireRentalsScreen> {
   @override
   void initState() {
     super.initState();
-    _load();
+    if (AuthGate.isGuest) {
+      _isLoading = false;
+    } else {
+      _load();
+    }
   }
 
   Future<void> _load() async {
+    if (AuthGate.isGuest) {
+      if (mounted) setState(() => _isLoading = false);
+      return;
+    }
     setState(() => _isLoading = true);
     try {
       final list = await _rentalRepo.getRentals();
@@ -58,7 +68,16 @@ class _LocataireRentalsScreenState extends State<LocataireRentalsScreen> {
         backgroundColor: Colors.transparent,
         elevation: 0,
       ),
-      body: _isLoading
+      body: AuthGate.isGuest
+          ? AuthRequiredView(
+              icon: Icons.house_siding_rounded,
+              title: 'Connexion requise',
+              message:
+                  'Connectez-vous pour suivre vos locations, vos paiements et vos échéances.',
+              actionLabel: 'Se connecter',
+              onAction: () => context.push('/auth'),
+            )
+          : _isLoading
           ? const Center(child: CircularProgressIndicator(color: FlexColors.primary500))
           : RefreshIndicator(
               onRefresh: _load,

@@ -8,6 +8,7 @@ import '../models/models.dart';
 import 'flex_badge.dart';
 import '../shared/widgets/listing_photo.dart';
 import '../shared/widgets/skeleton.dart';
+import '../core/auth/auth_gate.dart';
 
 class ListingDetailBottomSheet extends StatefulWidget {
   final Listing listing;
@@ -552,7 +553,12 @@ class _ListingDetailBottomSheetState extends State<ListingDetailBottomSheet> {
             const SizedBox(width: FlexSpacing.xl),
             Expanded(
               child: ElevatedButton(
-                onPressed: () {
+                onPressed: () async {
+                  final allowed = await AuthGate.requireLogin(
+                    context,
+                    reason: 'Connectez-vous pour réserver ce logement.',
+                  );
+                  if (!allowed || !context.mounted) return;
                   context.push(
                     '/book/${widget.listing.id}',
                     extra: widget.listing,

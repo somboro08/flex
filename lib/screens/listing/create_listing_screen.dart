@@ -7,12 +7,12 @@ import 'package:latlong2/latlong.dart';
 import 'package:lucide_icons/lucide_icons.dart';
 import 'package:go_router/go_router.dart';
 import '../../theme/flex_theme.dart';
-import '../../models/models.dart';
-import '../../services/auth_service.dart';
 import '../../services/api_client.dart';
 import '../../repositories/listing_repository.dart';
 import '../../core/responsive/content_container.dart';
+import '../../core/auth/auth_gate.dart';
 import '../../shared/widgets/adaptive_overlay.dart';
+import '../../shared/widgets/auth_required_view.dart';
 
 class CreateListingScreen extends StatefulWidget {
   const CreateListingScreen({super.key});
@@ -216,14 +216,12 @@ class _CreateListingScreenState extends State<CreateListingScreen> {
       _showStepValidationError();
       return;
     }
-    final auth = AuthService();
-    if (!auth.isLoggedIn || (auth.currentUser?.role != UserRole.hote && auth.currentUser?.role != UserRole.agent)) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Devenez propriétaire pour publier un logement')),
-      );
-      context.push('/auth');
-      return;
-    }
+    final allowed = await AuthGate.requireOwner(
+      context,
+      reason:
+          'Connectez-vous avec un compte propriétaire pour publier un logement.',
+    );
+    if (!allowed || !mounted) return;
 
     setState(() => _isSubmitting = true);
     try {
@@ -290,6 +288,7 @@ class _CreateListingScreenState extends State<CreateListingScreen> {
   @override
   Widget build(BuildContext context) {
     final isDark = Theme.of(context).brightness == Brightness.dark;
+    if (!AuthGate.isOwner) return _buildOwnerOnly(context, isDark);
 
     return Scaffold(
       backgroundColor: isDark ? FlexColors.neutral900 : FlexColors.neutral50,
@@ -367,6 +366,28 @@ class _CreateListingScreenState extends State<CreateListingScreen> {
             ),
           ],
         ),
+      ),
+    );
+  }
+
+  Widget _buildOwnerOnly(BuildContext context, bool isDark) {
+    final guest = AuthGate.isGuest;
+    return Scaffold(
+      backgroundColor: isDark ? FlexColors.neutral900 : FlexColors.neutral50,
+      appBar: AppBar(
+        title: const Text('Publier un logement', style: FlexTextStyles.h3),
+        leading: const BackButton(),
+        backgroundColor: Colors.transparent,
+        elevation: 0,
+      ),
+      body: AuthRequiredView(
+        icon: guest ? Icons.lock_outline_rounded : Icons.add_home_work_outlined,
+        title: guest ? 'Connexion requise' : 'Espace propriétaire',
+        message: guest
+            ? 'Connectez-vous avec un compte propriétaire pour publier votre logement.'
+            : 'Seuls les propriétaires peuvent publier un logement. Activez le mode propriétaire depuis votre profil.',
+        actionLabel: guest ? 'Se connecter' : null,
+        onAction: guest ? () => context.push('/auth') : null,
       ),
     );
   }

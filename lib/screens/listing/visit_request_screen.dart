@@ -1,8 +1,11 @@
 import 'package:flutter/material.dart';
+import 'package:go_router/go_router.dart';
 import '../../theme/flex_theme.dart';
 import '../../models/models.dart';
 import '../../repositories/visit_repository.dart';
 import '../../core/responsive/content_container.dart';
+import '../../core/auth/auth_gate.dart';
+import '../../shared/widgets/auth_required_view.dart';
 
 class VisitRequestScreen extends StatefulWidget {
   final Listing listing;
@@ -33,6 +36,26 @@ class _VisitRequestScreenState extends State<VisitRequestScreen> {
     final isDark = Theme.of(context).brightness == Brightness.dark;
     final bgColor = isDark ? FlexColors.neutral900 : FlexColors.neutral50;
     final cardColor = isDark ? FlexColors.neutral800 : Colors.white;
+
+    if (AuthGate.isGuest) {
+      return Scaffold(
+        backgroundColor: bgColor,
+        appBar: AppBar(
+          title: const Text('Réserver une visite', style: FlexTextStyles.h3),
+          leading: const BackButton(),
+          backgroundColor: Colors.transparent,
+          elevation: 0,
+        ),
+        body: AuthRequiredView(
+          icon: Icons.calendar_today_rounded,
+          title: 'Connexion requise',
+          message:
+              'Connectez-vous pour programmer une visite avec cet hôte.',
+          actionLabel: 'Se connecter',
+          onAction: () => context.push('/auth'),
+        ),
+      );
+    }
 
     if (_submitted) {
       return Scaffold(
@@ -165,6 +188,12 @@ class _VisitRequestScreenState extends State<VisitRequestScreen> {
               width: double.infinity,
               child: ElevatedButton(
                 onPressed: _isLoading ? null : () async {
+                  final allowed = await AuthGate.requireLogin(
+                    context,
+                    reason:
+                        'Connectez-vous pour programmer une visite avec cet hôte.',
+                  );
+                  if (!allowed || !mounted) return;
                   setState(() => _isLoading = true);
                   try {
                     final dateStr = '${_selectedDate.year}-${_selectedDate.month.toString().padLeft(2, '0')}-${_selectedDate.day.toString().padLeft(2, '0')}';

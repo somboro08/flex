@@ -5,6 +5,7 @@ import '../../theme/theme_provider.dart';
 import '../../services/auth_service.dart';
 import '../../services/api_client.dart';
 import '../../utils/password_validator.dart';
+import '../../core/auth/auth_gate.dart';
 import 'package:provider/provider.dart';
 import '../../shared/widgets/adaptive_overlay.dart';
 import '../../shared/widgets/adaptive_dialog_content.dart';
@@ -92,25 +93,48 @@ class SettingsScreen extends StatelessWidget {
               _SettingsItem(
                 title: 'Changer le mot de passe',
                 isDark: isDark,
-                onTap: () => _showChangePasswordDialog(context),
+                onTap: () => _guardLogin(
+                  context,
+                  'Connectez-vous pour modifier votre mot de passe.',
+                  () => _showChangePasswordDialog(context),
+                ),
               ),
               _SettingsItem(
                 title: 'Déconnecter tous les appareils',
                 subtitle: 'Révoque toutes les sessions actives',
                 isDark: isDark,
-                onTap: () => _confirmLogoutAll(context),
+                onTap: () => _guardLogin(
+                  context,
+                  'Connectez-vous pour gérer vos sessions actives.',
+                  () => _confirmLogoutAll(context),
+                ),
               ),
               _SettingsItem(
                 title: 'Supprimer mon compte',
                 isDark: isDark,
                 textColor: FlexColors.error,
-                onTap: () => _showDeleteAccountDialog(context),
+                onTap: () => _guardLogin(
+                  context,
+                  'Connectez-vous pour supprimer votre compte.',
+                  () => _showDeleteAccountDialog(context),
+                ),
               ),
             ],
           ),
         ),
       ),
     );
+  }
+
+  /// Les réglages d'apparence restent accessibles aux visiteurs ; les actions
+  /// liées au compte exigent une session.
+  Future<void> _guardLogin(
+    BuildContext context,
+    String reason,
+    VoidCallback action,
+  ) async {
+    final ok = await AuthGate.requireLogin(context, reason: reason);
+    if (ok && context.mounted) action();
   }
 
   void _showChangePasswordDialog(BuildContext context) {

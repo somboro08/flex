@@ -1,6 +1,9 @@
 import 'package:flutter/material.dart';
+import 'package:go_router/go_router.dart';
 import '../../theme/flex_theme.dart';
 import '../../repositories/notification_repository.dart';
+import '../../core/auth/auth_gate.dart';
+import '../../shared/widgets/auth_required_view.dart';
 
 class NotificationScreen extends StatefulWidget {
   const NotificationScreen({super.key});
@@ -17,10 +20,18 @@ class _NotificationScreenState extends State<NotificationScreen> {
   @override
   void initState() {
     super.initState();
-    _load();
+    if (AuthGate.isGuest) {
+      _isLoading = false;
+    } else {
+      _load();
+    }
   }
 
   Future<void> _load() async {
+    if (AuthGate.isGuest) {
+      if (mounted) setState(() => _isLoading = false);
+      return;
+    }
     setState(() => _isLoading = true);
     try {
       final list = await _notifRepo.getMyNotifications();
@@ -46,13 +57,23 @@ class _NotificationScreenState extends State<NotificationScreen> {
         title: const Text('Notifications', style: FlexTextStyles.h3),
         leading: const BackButton(),
         actions: [
-          TextButton(
-            onPressed: _markAllRead,
-            child: const Text('Tout lu', style: TextStyle(fontSize: 13)),
-          ),
+          if (!AuthGate.isGuest)
+            TextButton(
+              onPressed: _markAllRead,
+              child: const Text('Tout lu', style: TextStyle(fontSize: 13)),
+            ),
         ],
       ),
-      body: _isLoading
+      body: AuthGate.isGuest
+          ? AuthRequiredView(
+              icon: Icons.notifications_none_rounded,
+              title: 'Connexion requise',
+              message:
+                  'Connectez-vous pour recevoir les alertes de vos réservations et messages.',
+              actionLabel: 'Se connecter',
+              onAction: () => context.push('/auth'),
+            )
+          : _isLoading
           ? const Center(child: CircularProgressIndicator())
           : _notifications.isEmpty
               ? Center(

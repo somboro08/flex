@@ -1,7 +1,10 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
+import 'package:go_router/go_router.dart';
 import '../../theme/flex_theme.dart';
 import '../../services/auth_service.dart';
+import '../../core/auth/auth_gate.dart';
+import '../../shared/widgets/auth_required_view.dart';
 import 'package:image_picker/image_picker.dart';
 import 'dart:io';
 
@@ -92,7 +95,16 @@ class _IdentityVerificationScreenState extends State<IdentityVerificationScreen>
         elevation: 0,
         backgroundColor: Colors.transparent,
       ),
-      body: SingleChildScrollView(
+      body: AuthGate.isGuest
+          ? AuthRequiredView(
+              icon: Icons.verified_user_outlined,
+              title: 'Connexion requise',
+              message:
+                  'Connectez-vous pour vérifier votre identité et obtenir le badge de confiance Flex.',
+              actionLabel: 'Se connecter',
+              onAction: () => context.push('/auth'),
+            )
+          : SingleChildScrollView(
         padding: const EdgeInsets.all(FlexSpacing.md),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,

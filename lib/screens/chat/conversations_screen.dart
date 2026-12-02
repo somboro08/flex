@@ -3,6 +3,8 @@ import 'package:go_router/go_router.dart';
 import '../../theme/flex_theme.dart';
 import '../../models/models.dart';
 import '../../services/chat_cache_service.dart';
+import '../../core/auth/auth_gate.dart';
+import '../../shared/widgets/auth_required_view.dart';
 
 class ConversationsScreen extends StatefulWidget {
   const ConversationsScreen({super.key});
@@ -19,10 +21,18 @@ class _ConversationsScreenState extends State<ConversationsScreen> {
   @override
   void initState() {
     super.initState();
-    _load();
+    if (AuthGate.isGuest) {
+      _isLoading = false;
+    } else {
+      _load();
+    }
   }
 
   Future<void> _load() async {
+    if (AuthGate.isGuest) {
+      if (mounted) setState(() => _isLoading = false);
+      return;
+    }
     final list = await _cache.getConversations();
     if (!mounted) return;
     setState(() {
@@ -75,7 +85,16 @@ class _ConversationsScreenState extends State<ConversationsScreen> {
         elevation: 0,
         backgroundColor: Colors.transparent,
       ),
-      body: _isLoading
+      body: AuthGate.isGuest
+          ? AuthRequiredView(
+              icon: Icons.chat_bubble_outline_rounded,
+              title: 'Connexion requise',
+              message:
+                  'Connectez-vous pour retrouver vos conversations avec les hôtes.',
+              actionLabel: 'Se connecter',
+              onAction: () => context.push('/auth'),
+            )
+          : _isLoading
           ? const Center(child: CircularProgressIndicator(color: FlexColors.primary500))
           : _conversations.isEmpty
               ? Center(

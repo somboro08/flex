@@ -6,12 +6,11 @@ import 'package:pdf/pdf.dart';
 import 'package:pdf/widgets.dart' as pw;
 import 'package:path_provider/path_provider.dart';
 import 'package:share_plus/share_plus.dart';
-import 'package:go_router/go_router.dart';
 import '../../theme/flex_theme.dart';
 import '../../models/models.dart';
-import '../../services/auth_service.dart';
 import '../../services/api_client.dart';
 import '../../repositories/booking_repository.dart';
+import '../../core/auth/auth_gate.dart';
 import '../payment/payment_screen.dart';
 
 class BookingConfirmationScreen extends StatefulWidget {
@@ -106,13 +105,11 @@ class _BookingConfirmationScreenState extends State<BookingConfirmationScreen> {
   }
 
   Future<void> _goToPayment() async {
-    if (!AuthService().isLoggedIn) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Connectez-vous pour réserver un logement')),
-      );
-      context.push('/auth');
-      return;
-    }
+    final allowed = await AuthGate.requireLogin(
+      context,
+      reason: 'Connectez-vous pour réserver ce logement et procéder au paiement.',
+    );
+    if (!allowed || !mounted) return;
     setState(() => _isCreating = true);
     try {
       final apiDateFormat = DateFormat('yyyy-MM-dd');
@@ -198,6 +195,33 @@ class _BookingConfirmationScreenState extends State<BookingConfirmationScreen> {
                 ],
               ),
             ),
+            if (AuthGate.isGuest) ...[
+              const SizedBox(height: 12),
+              Container(
+                padding: const EdgeInsets.all(FlexSpacing.md),
+                decoration: BoxDecoration(
+                  color: FlexColors.primary500.withValues(alpha: 0.08),
+                  borderRadius: BorderRadius.circular(FlexRadius.md),
+                  border: Border.all(
+                    color: FlexColors.primary500.withValues(alpha: 0.35),
+                  ),
+                ),
+                child: Row(
+                  children: [
+                    const Icon(Icons.lock_outline_rounded,
+                        size: 18, color: FlexColors.primary500),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: Text(
+                        'Vous pouvez choisir vos dates. Connectez-vous au moment de payer pour finaliser la réservation.',
+                        style: FlexTextStyles.caption
+                            .copyWith(color: FlexColors.primary600, height: 1.35),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ],
             const SizedBox(height: 16),
             Container(
               padding: const EdgeInsets.all(FlexSpacing.md),

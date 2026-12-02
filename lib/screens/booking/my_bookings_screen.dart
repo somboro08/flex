@@ -8,6 +8,8 @@ import '../../shared/widgets/adaptive_dialog_content.dart';
 import '../../repositories/listing_repository.dart';
 import '../../core/responsive/breakpoints.dart';
 import '../../core/responsive/content_container.dart';
+import '../../core/auth/auth_gate.dart';
+import '../../shared/widgets/auth_required_view.dart';
 import '../payment/payment_screen.dart';
 import 'review_screen.dart';
 
@@ -29,10 +31,18 @@ class _MyBookingsScreenState extends State<MyBookingsScreen> {
   @override
   void initState() {
     super.initState();
-    _loadBookings();
+    if (AuthGate.isGuest) {
+      _isLoading = false;
+    } else {
+      _loadBookings();
+    }
   }
 
   Future<void> _loadBookings() async {
+    if (AuthGate.isGuest) {
+      if (mounted) setState(() => _isLoading = false);
+      return;
+    }
     setState(() => _isLoading = true);
     try {
       final list = await _bookingRepo.getMyBookings();
@@ -134,7 +144,16 @@ class _MyBookingsScreenState extends State<MyBookingsScreen> {
         elevation: 0,
         backgroundColor: Colors.transparent,
       ),
-      body: AdaptiveContentContainer(
+      body: AuthGate.isGuest
+          ? AuthRequiredView(
+              icon: Icons.receipt_long_outlined,
+              title: 'Connexion requise',
+              message:
+                  'Connectez-vous pour consulter vos réservations et vos paiements.',
+              actionLabel: 'Se connecter',
+              onAction: () => context.push('/auth'),
+            )
+          : AdaptiveContentContainer(
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [

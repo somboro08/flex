@@ -1,7 +1,10 @@
 import 'package:flutter/material.dart';
+import 'package:go_router/go_router.dart';
 import '../../theme/flex_theme.dart';
 import '../../models/models.dart';
 import '../../repositories/visit_repository.dart';
+import '../../core/auth/auth_gate.dart';
+import '../../shared/widgets/auth_required_view.dart';
 
 class HoteVisitRequestsScreen extends StatefulWidget {
   const HoteVisitRequestsScreen({super.key});
@@ -17,10 +20,11 @@ class _HoteVisitRequestsScreenState extends State<HoteVisitRequestsScreen> {
   @override
   void initState() {
     super.initState();
-    _loadVisits();
+    if (AuthGate.isOwner) _loadVisits();
   }
 
   Future<void> _loadVisits() async {
+    if (!AuthGate.isOwner) return;
     try {
       final list = await _visitRepo.getMyVisits();
       if (mounted) {
@@ -38,6 +42,7 @@ class _HoteVisitRequestsScreenState extends State<HoteVisitRequestsScreen> {
     final isDark = Theme.of(context).brightness == Brightness.dark;
     final bgColor = isDark ? FlexColors.neutral900 : FlexColors.neutral50;
     final cardColor = isDark ? FlexColors.neutral800 : Colors.white;
+    if (!AuthGate.isOwner) return _buildOwnerOnly(context, isDark);
     final pending = _visits.where((v) => v.status == VisitStatus.pending).length;
 
     return Scaffold(
@@ -79,6 +84,30 @@ class _HoteVisitRequestsScreenState extends State<HoteVisitRequestsScreen> {
             ..._visits.map((v) => _buildVisitCard(v, isDark, cardColor)),
           ],
         ),
+      ),
+    );
+  }
+
+  Widget _buildOwnerOnly(BuildContext context, bool isDark) {
+    final guest = AuthGate.isGuest;
+    return Scaffold(
+      backgroundColor: isDark ? FlexColors.neutral900 : FlexColors.neutral50,
+      appBar: AppBar(
+        title: const Text('Demandes de visite', style: FlexTextStyles.h3),
+        leading: const BackButton(),
+        backgroundColor: Colors.transparent,
+        elevation: 0,
+      ),
+      body: AuthRequiredView(
+        icon: guest
+            ? Icons.lock_outline_rounded
+            : Icons.calendar_today_rounded,
+        title: guest ? 'Connexion requise' : 'Espace propriétaire',
+        message: guest
+            ? 'Connectez-vous avec un compte propriétaire pour répondre aux demandes de visite.'
+            : 'Cet espace est réservé aux propriétaires. Activez le mode propriétaire depuis votre profil pour gérer les visites.',
+        actionLabel: guest ? 'Se connecter' : null,
+        onAction: guest ? () => context.push('/auth') : null,
       ),
     );
   }

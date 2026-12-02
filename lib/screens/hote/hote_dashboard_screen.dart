@@ -7,8 +7,10 @@ import '../../repositories/booking_repository.dart';
 import '../../repositories/visit_repository.dart';
 import '../../core/responsive/breakpoints.dart';
 import '../../core/responsive/content_container.dart';
+import '../../core/auth/auth_gate.dart';
 import '../../shared/widgets/adaptive_grid.dart';
 import '../../shared/widgets/adaptive_overlay.dart';
+import '../../shared/widgets/auth_required_view.dart';
 
 class HoteDashboardScreen extends StatefulWidget {
   const HoteDashboardScreen({super.key});
@@ -30,10 +32,18 @@ class _HoteDashboardScreenState extends State<HoteDashboardScreen> {
   @override
   void initState() {
     super.initState();
-    _load();
+    if (AuthGate.isOwner) {
+      _load();
+    } else {
+      _isLoading = false;
+    }
   }
 
   Future<void> _load() async {
+    if (!AuthGate.isOwner) {
+      if (mounted) setState(() => _isLoading = false);
+      return;
+    }
     setState(() => _isLoading = true);
     try {
       final listings = await _listingRepo.getMyListings();
@@ -62,6 +72,7 @@ class _HoteDashboardScreenState extends State<HoteDashboardScreen> {
   @override
   Widget build(BuildContext context) {
     final isDark = Theme.of(context).brightness == Brightness.dark;
+    if (!AuthGate.isOwner) return _buildOwnerOnly(context, isDark);
 
     return Scaffold(
       body: _isLoading
@@ -97,6 +108,28 @@ class _HoteDashboardScreenState extends State<HoteDashboardScreen> {
         backgroundColor: FlexColors.primary500,
         icon: const Icon(Icons.add_rounded, color: Colors.white),
         label: const Text('Ajouter', style: TextStyle(color: Colors.white)),
+      ),
+    );
+  }
+
+  Widget _buildOwnerOnly(BuildContext context, bool isDark) {
+    final guest = AuthGate.isGuest;
+    return Scaffold(
+      backgroundColor: isDark ? FlexColors.neutral900 : FlexColors.neutral50,
+      appBar: AppBar(
+        title: const Text('Espace propriétaire', style: FlexTextStyles.h3),
+        leading: const BackButton(),
+        backgroundColor: Colors.transparent,
+        elevation: 0,
+      ),
+      body: AuthRequiredView(
+        icon: guest ? Icons.lock_outline_rounded : Icons.home_work_rounded,
+        title: guest ? 'Connexion requise' : 'Espace propriétaire',
+        message: guest
+            ? 'Connectez-vous avec un compte propriétaire pour gérer vos logements, réservations et visites.'
+            : 'Cet espace est réservé aux propriétaires. Activez le mode propriétaire depuis votre profil pour publier et gérer vos logements.',
+        actionLabel: guest ? 'Se connecter' : null,
+        onAction: guest ? () => context.push('/auth') : null,
       ),
     );
   }

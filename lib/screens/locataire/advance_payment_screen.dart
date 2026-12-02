@@ -1,9 +1,12 @@
 import 'package:flutter/material.dart';
+import 'package:go_router/go_router.dart';
 import '../../theme/flex_theme.dart';
 import '../../models/rental_models.dart';
 import '../../repositories/rental_repository.dart';
 import '../../shared/widgets/adaptive_overlay.dart';
 import '../../shared/widgets/adaptive_dialog_content.dart';
+import '../../shared/widgets/auth_required_view.dart';
+import '../../core/auth/auth_gate.dart';
 import '../../utils/rental_utils.dart';
 
 class AdvancePaymentScreen extends StatefulWidget {
@@ -95,6 +98,24 @@ class _AdvancePaymentScreenState extends State<AdvancePaymentScreen> {
     final isDark = Theme.of(context).brightness == Brightness.dark;
     final bgColor = isDark ? FlexColors.neutral900 : FlexColors.neutral50;
     final cardColor = isDark ? FlexColors.neutral800 : Colors.white;
+    if (AuthGate.isGuest) {
+      return Scaffold(
+        backgroundColor: bgColor,
+        appBar: AppBar(
+          title: const Text('Paiement en avance', style: FlexTextStyles.h3),
+          leading: const BackButton(),
+          backgroundColor: Colors.transparent,
+          elevation: 0,
+        ),
+        body: AuthRequiredView(
+          icon: Icons.payments_rounded,
+          title: 'Connexion requise',
+          message: 'Connectez-vous pour effectuer un paiement anticipé.',
+          actionLabel: 'Se connecter',
+          onAction: () => context.push('/auth'),
+        ),
+      );
+    }
     final rent = widget.rental?.monthlyRent ?? 150000;
     final total = rent * _months;
 

@@ -1,9 +1,12 @@
 import 'package:flutter/material.dart';
+import 'package:go_router/go_router.dart';
 import '../../theme/flex_theme.dart';
 import '../../models/models.dart';
 import '../../repositories/favorite_repository.dart';
 import '../../widgets/listing_card.dart';
 import '../../shared/widgets/skeleton.dart';
+import '../../shared/widgets/auth_required_view.dart';
+import '../../core/auth/auth_gate.dart';
 
 class FavoritesScreen extends StatefulWidget {
   const FavoritesScreen({super.key});
@@ -20,10 +23,18 @@ class _FavoritesScreenState extends State<FavoritesScreen> {
   @override
   void initState() {
     super.initState();
-    _load();
+    if (AuthGate.isGuest) {
+      _isLoading = false;
+    } else {
+      _load();
+    }
   }
 
   Future<void> _load() async {
+    if (AuthGate.isGuest) {
+      if (mounted) setState(() => _isLoading = false);
+      return;
+    }
     if (_favorites.isEmpty) setState(() => _isLoading = true);
     try {
       final list = await _favRepo.getFavorites(forceRefresh: true);
@@ -51,7 +62,16 @@ class _FavoritesScreenState extends State<FavoritesScreen> {
         title: Text('Mes favoris (${_favorites.length})', style: FlexTextStyles.h3),
         leading: const BackButton(),
       ),
-      body: _isLoading
+      body: AuthGate.isGuest
+          ? AuthRequiredView(
+              icon: Icons.favorite_border_rounded,
+              title: 'Connexion requise',
+              message:
+                  'Connectez-vous pour retrouver les logements que vous avez sauvegardés.',
+              actionLabel: 'Se connecter',
+              onAction: () => context.push('/auth'),
+            )
+          : _isLoading
           ? ListView(
               padding: const EdgeInsets.all(FlexSpacing.md),
               children: List.generate(

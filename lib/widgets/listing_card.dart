@@ -10,6 +10,7 @@ import 'flex_badge.dart';
 import 'listing_detail_bottom_sheet.dart';
 import '../shared/widgets/adaptive_overlay.dart';
 import '../shared/widgets/listing_photo.dart';
+import '../core/auth/auth_gate.dart';
 
 class ListingCard extends StatefulWidget {
   final Listing listing;
@@ -191,7 +192,13 @@ class _ListingCardState extends State<ListingCard> {
                   bottom: 12,
                   right: 12,
                   child: GestureDetector(
-                    onTap: () {
+                    onTap: () async {
+                      final allowed = await AuthGate.requireLogin(
+                        context,
+                        reason:
+                            'Connectez-vous pour contacter cet hôte et démarrer la conversation.',
+                      );
+                      if (!allowed || !context.mounted) return;
                       context.push(
                         '/chat/${widget.listing.hoteId}',
                         extra: {
@@ -305,7 +312,12 @@ class _ListingCardState extends State<ListingCard> {
                       ),
                       const Spacer(),
                       ElevatedButton(
-                        onPressed: () {
+                        onPressed: () async {
+                          final allowed = await AuthGate.requireLogin(
+                            context,
+                            reason: 'Connectez-vous pour réserver ce logement.',
+                          );
+                          if (!allowed || !context.mounted) return;
                           context.push(
                             '/book/${widget.listing.id}',
                             extra: widget.listing,

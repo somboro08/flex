@@ -1,7 +1,10 @@
 import 'package:flutter/material.dart';
+import 'package:go_router/go_router.dart';
 import '../../theme/flex_theme.dart';
 import '../../models/rental_models.dart';
 import '../../repositories/rental_repository.dart';
+import '../../shared/widgets/auth_required_view.dart';
+import '../../core/auth/auth_gate.dart';
 import '../../utils/rental_utils.dart';
 
 class RefundRequestScreen extends StatefulWidget {
@@ -60,6 +63,26 @@ class _RefundRequestScreenState extends State<RefundRequestScreen> {
     final isDark = Theme.of(context).brightness == Brightness.dark;
     final bgColor = isDark ? FlexColors.neutral900 : FlexColors.neutral50;
     final cardColor = isDark ? FlexColors.neutral800 : Colors.white;
+
+    if (AuthGate.isGuest) {
+      return Scaffold(
+        backgroundColor: bgColor,
+        appBar: AppBar(
+          title: const Text('Remboursement', style: FlexTextStyles.h3),
+          leading: const BackButton(),
+          backgroundColor: Colors.transparent,
+          elevation: 0,
+        ),
+        body: AuthRequiredView(
+          icon: Icons.receipt_long_rounded,
+          title: 'Connexion requise',
+          message:
+              'Connectez-vous pour soumettre une demande de remboursement.',
+          actionLabel: 'Se connecter',
+          onAction: () => context.push('/auth'),
+        ),
+      );
+    }
 
     if (_submitted) {
       return Scaffold(

@@ -51,17 +51,25 @@ class _AuthScreenState extends State<AuthScreen> with SingleTickerProviderStateM
 
   String get _fullPhone => '$_selectedCountryCode${_phoneController.text.trim()}';
 
+  /// Destination demandée par une action protégée (ex: /bookings).
+  String? get _redirectTarget {
+    final target = GoRouterState.of(context).uri.queryParameters['redirect'];
+    if (target == null || target.isEmpty || target == '/auth') return null;
+    return target;
+  }
+
   Future<void> _login() async {
     final phone = _phoneController.text.trim();
     if (phone.length < 8) { _showError('Entrez un numéro de téléphone valide'); return; }
     if (_passwordController.text.isEmpty) { _showError('Entrez votre mot de passe'); return; }
 
+    final target = _redirectTarget;
     setState(() => _isLoading = true);
     try {
       final ok = await context.read<AuthService>().login(_fullPhone, _passwordController.text);
       if (!mounted) return;
       if (ok) {
-        context.go('/home');
+        context.go(target ?? '/home');
       } else {
         _showError('Identifiants incorrects');
       }
@@ -97,6 +105,7 @@ class _AuthScreenState extends State<AuthScreen> with SingleTickerProviderStateM
     final email = _emailController.text.trim();
     if (email.isNotEmpty && !email.contains('@')) { _showError('Entrez un e-mail valide'); return; }
 
+    final target = _redirectTarget;
     setState(() => _isLoading = true);
     try {
       final ok = await context.read<AuthService>().register(
@@ -109,7 +118,7 @@ class _AuthScreenState extends State<AuthScreen> with SingleTickerProviderStateM
       );
       if (!mounted) return;
       if (ok) {
-        context.go('/home');
+        context.go(target ?? '/home');
       } else {
         _showError('Inscription impossible, réessayez');
       }
@@ -123,7 +132,7 @@ class _AuthScreenState extends State<AuthScreen> with SingleTickerProviderStateM
 
   void _showError(String message) { ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(message))); }
 
-  void _skipAuth() => context.go('/home');
+  void _skipAuth() => context.go(_redirectTarget ?? '/home');
 
   @override
   Widget build(BuildContext context) {
@@ -254,29 +263,29 @@ class _AuthScreenState extends State<AuthScreen> with SingleTickerProviderStateM
 
   Widget _buildMobileHero(BuildContext context, bool isDark) {
     final width = MediaQuery.of(context).size.width;
-    return Stack(
-      children: [
-        Container(
-          width: width,
-          height: 240,
-          decoration: const BoxDecoration(
-            color: FlexColors.primary600,
-            image: DecorationImage(
-              image: AssetImage('assets/images/flex_auth_hero.png'),
-              fit: BoxFit.cover,
-              colorFilter: ColorFilter.mode(Colors.black45, BlendMode.darken),
+    return SizedBox(
+      width: width,
+      height: 180,
+      child: Stack(
+        fit: StackFit.expand,
+        children: [
+          Container(
+            decoration: const BoxDecoration(
+              color: FlexColors.primary600,
+              image: DecorationImage(
+                image: AssetImage('assets/images/flex_auth_hero.png'),
+                fit: BoxFit.cover,
+                colorFilter: ColorFilter.mode(Colors.black45, BlendMode.darken),
+              ),
             ),
           ),
-        ),
-        Container(
-          width: width,
-          height: 240,
-          padding: const EdgeInsets.fromLTRB(28, 50, 28, 20),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
-            children: [
-              Row(
+          // Logo seul : plus de textes marketing superposés à l'image.
+          Padding(
+            padding: const EdgeInsets.fromLTRB(28, 50, 28, 20),
+            child: Align(
+              alignment: Alignment.topLeft,
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
                 children: [
                   Container(
                     width: 48, height: 48,
@@ -296,30 +305,12 @@ class _AuthScreenState extends State<AuthScreen> with SingleTickerProviderStateM
                   ),
                   const SizedBox(width: 12),
                   const Text('FLEX', style: TextStyle(color: Colors.white, fontSize: 22, fontWeight: FontWeight.w800, letterSpacing: 1.5)),
-                  const Spacer(),
-                  TextButton(
-                    onPressed: _skipAuth,
-                    style: TextButton.styleFrom(
-                      backgroundColor: Colors.black38,
-                      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 6),
-                      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20))
-                    ),
-                    child: const Text('Passer', style: TextStyle(color: Colors.white, fontSize: 13, fontWeight: FontWeight.w600)),
-                  ),
                 ],
               ),
-              Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text('Réseau d\'hébergement économique certifié', style: TextStyle(color: Colors.white.withOpacity(0.9), fontSize: 14, fontWeight: FontWeight.w500)),
-                  const SizedBox(height: 2),
-                  const Text('Bienvenue sur Flex', style: TextStyle(color: Colors.white, fontSize: 26, fontWeight: FontWeight.w800, letterSpacing: -0.5)),
-                ],
-              )
-            ],
+            ),
           ),
-        ),
-      ],
+        ],
+      ),
     );
   }
 

@@ -1,8 +1,11 @@
 import 'package:flutter/material.dart';
+import 'package:go_router/go_router.dart';
 import '../../theme/flex_theme.dart';
 import '../../models/models.dart';
 import '../../repositories/message_repository.dart';
 import '../../services/chat_cache_service.dart';
+import '../../core/auth/auth_gate.dart';
+import '../../shared/widgets/auth_required_view.dart';
 
 class ChatScreen extends StatefulWidget {
   final Listing listing;
@@ -29,10 +32,11 @@ class _ChatScreenState extends State<ChatScreen> {
   @override
   void initState() {
     super.initState();
-    _loadHistory();
+    if (!AuthGate.isGuest) _loadHistory();
   }
 
   Future<void> _loadHistory() async {
+    if (AuthGate.isGuest) return;
     try {
       final history = await _msgRepo.getConversation(widget.recipientId);
       if (!mounted) return;
@@ -73,6 +77,7 @@ class _ChatScreenState extends State<ChatScreen> {
   }
 
   Future<void> _sendMessage() async {
+    if (AuthGate.isGuest) return;
     final text = _messageController.text.trim();
     if (text.isEmpty || _isSending) return;
 
@@ -112,6 +117,25 @@ class _ChatScreenState extends State<ChatScreen> {
   @override
   Widget build(BuildContext context) {
     final isDark = Theme.of(context).brightness == Brightness.dark;
+    if (AuthGate.isGuest) {
+      return Scaffold(
+        backgroundColor: isDark ? FlexColors.neutral900 : FlexColors.neutral50,
+        appBar: AppBar(
+          leading: const BackButton(),
+          title: const Text('Messagerie', style: FlexTextStyles.h3),
+          backgroundColor: Colors.transparent,
+          elevation: 0,
+        ),
+        body: AuthRequiredView(
+          icon: Icons.chat_bubble_outline_rounded,
+          title: 'Connexion requise',
+          message:
+              'Connectez-vous pour contacter cet hôte et démarrer la conversation.',
+          actionLabel: 'Se connecter',
+          onAction: () => context.push('/auth'),
+        ),
+      );
+    }
     return Scaffold(
       appBar: AppBar(
         leading: const BackButton(),
