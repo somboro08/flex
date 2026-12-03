@@ -50,6 +50,7 @@ class ApiClient {
           final path = e.requestOptions.path;
           final isAuthCall = path.contains('/auth/login') ||
               path.contains('/auth/register') ||
+              path.contains('/auth/google') ||
               path.contains('/auth/refresh') ||
               path.contains('/auth/otp') ||
               path.contains('/auth/forgot-password') ||

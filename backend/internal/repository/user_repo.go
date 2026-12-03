@@ -53,7 +53,12 @@ func (r *UserRepository) FindByTelephone(ctx context.Context, telephone string) 
 
 func (r *UserRepository) FindByEmail(ctx context.Context, email string) (*models.User, error) {
 	var user models.User
-	err := r.db.WithContext(ctx).Where("email = ? AND deleted_at IS NULL", email).First(&user).Error
+	// E-mail addresses are compared case-insensitively: Google returns the
+	// canonical address, while a phone registration may have stored a
+	// differently-cased variant of the same mailbox.
+	err := r.db.WithContext(ctx).
+		Where("LOWER(email) = LOWER(?) AND deleted_at IS NULL", email).
+		First(&user).Error
 	if err != nil {
 		if errors.Is(err, gorm.ErrRecordNotFound) {
 			return nil, ErrUserNotFound
@@ -146,4 +151,3 @@ func (r *UserRepository) VerifyIdentity(ctx context.Context, id uuid.UUID, statu
 		"is_verified":         isVerified,
 	}).Error
 }
-

@@ -20,6 +20,20 @@ Cette URL est une configuration publique, pas un secret. Ne placez aucun token, 
 
 Si la variable n'est pas encore définie, le workflow utilise temporairement l'URL Render actuelle comme valeur par défaut. Les builds de production refusent les URL qui ne commencent pas par `https://`.
 
+## Connexion Google
+
+Le workflow transmet aussi `GOOGLE_WEB_CLIENT_ID`, l'identifiant public du client
+OAuth **Web application** de Google Cloud :
+
+- Nom de la variable : `GOOGLE_WEB_CLIENT_ID`
+- Valeur par défaut : le client Web public de Flex
+
+Cette valeur est publique (elle est visible dans toute application Android),
+mais l'ID token qu'elle produit est vérifié par le backend avec
+`GOOGLE_CLIENT_ID`. Les deux valeurs doivent être identiques. Voir
+[GOOGLE_SIGN_IN.md](GOOGLE_SIGN_IN.md) pour créer le client Android et son
+empreinte SHA-1.
+
 ## Récupérer l'APK
 
 Après un push sur `main` ou sur la branche de configuration, ou après une exécution manuelle :

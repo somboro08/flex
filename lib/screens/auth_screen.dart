@@ -10,6 +10,9 @@ import '../core/responsive/breakpoints.dart';
 import '../shared/widgets/adaptive_overlay.dart';
 import '../shared/widgets/adaptive_dialog_content.dart';
 import '../utils/password_validator.dart';
+import '../config/google_config.dart';
+import '../widgets/auth/google_g_mark.dart';
+import '../widgets/auth/google_sign_in_sheet.dart';
 import 'auth/forgot_password_dialog.dart';
 
 class AuthScreen extends StatefulWidget {
@@ -133,6 +136,18 @@ class _AuthScreenState extends State<AuthScreen> with SingleTickerProviderStateM
   void _showError(String message) { ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(message))); }
 
   void _skipAuth() => context.go(_redirectTarget ?? '/home');
+
+  /// Ouvre le bottom sheet Google, qui lance ensuite le sélecteur de comptes
+  /// natif Android/iOS (aucune redirection navigateur).
+  Future<void> _continueWithGoogle() async {
+    if (_isLoading) return;
+    final target = _redirectTarget;
+
+    final success = await showGoogleSignInSheet(context);
+    if (!mounted || !success) return;
+
+    context.go(target ?? '/home');
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -378,6 +393,42 @@ class _AuthScreenState extends State<AuthScreen> with SingleTickerProviderStateM
         ),
 
         const SizedBox(height: 12),
+
+        if (GoogleConfig.isNativePlatform)
+          SizedBox(
+            width: double.infinity,
+            child: OutlinedButton(
+              onPressed: _isLoading ? null : _continueWithGoogle,
+              style: OutlinedButton.styleFrom(
+                backgroundColor: isDark ? FlexColors.neutral800 : Colors.white,
+                foregroundColor:
+                    isDark ? FlexColors.neutral0 : FlexColors.neutral800,
+                disabledBackgroundColor:
+                    isDark ? FlexColors.neutral800 : FlexColors.neutral50,
+                disabledForegroundColor: FlexColors.neutral400,
+                side: BorderSide(
+                  color: isDark ? FlexColors.neutral700 : FlexColors.neutral200,
+                ),
+                padding: const EdgeInsets.symmetric(vertical: 14),
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(12),
+                ),
+              ),
+              child: const Row(
+                mainAxisAlignment: MainAxisAlignment.center,
+                children: [
+                  GoogleGMark(size: 20),
+                  SizedBox(width: 10),
+                  Text(
+                    'Continuer avec Google',
+                    style: TextStyle(fontWeight: FontWeight.w600),
+                  ),
+                ],
+              ),
+            ),
+          ),
+
+        if (GoogleConfig.isNativePlatform) const SizedBox(height: 16),
 
         Text(
           'En continuant, vous acceptez nos Conditions d\'utilisation et notre Politique de confidentialité.',

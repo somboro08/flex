@@ -43,6 +43,10 @@ dependencies:
   web_socket_channel: ^3.0.3
   flutter_svg: ^2.2.4
 
+  # Authentication
+  # Native Google Sign-In (Android account picker, no browser redirect).
+  google_sign_in: ^6.2.2
+
 dev_dependencies:
   flutter_test:
     sdk: flutter

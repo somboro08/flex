@@ -1,0 +1,378 @@
+import 'dart:async';
+
+import 'package:flutter/material.dart';
+import 'package:provider/provider.dart';
+
+import '../../services/api_client.dart';
+import '../../services/auth_service.dart';
+import '../../theme/flex_theme.dart';
+import 'google_g_mark.dart';
+
+/// Opens the branded bottom sheet that launches the native Google account
+/// chooser. Returns `true` once a Flex session has been created.
+Future<bool> showGoogleSignInSheet(BuildContext context) async {
+  final result = await showModalBottomSheet<bool>(
+    context: context,
+    isScrollControlled: true,
+    useSafeArea: true,
+    backgroundColor: Colors.transparent,
+    barrierColor: Colors.black.withValues(alpha: 0.55),
+    builder: (_) => const GoogleSignInSheet(),
+  );
+  return result ?? false;
+}
+
+class GoogleSignInSheet extends StatefulWidget {
+  const GoogleSignInSheet({super.key});
+
+  @override
+  State<GoogleSignInSheet> createState() => _GoogleSignInSheetState();
+}
+
+class _GoogleSignInSheetState extends State<GoogleSignInSheet> {
+  bool _isLoading = false;
+  bool _succeeded = false;
+  bool _cancelled = false;
+  String? _error;
+  Timer? _autoStart;
+
+  @override
+  void initState() {
+    super.initState();
+    // Let the sheet finish sliding in, then immediately open Google's native
+    // account picker. The timer is cancelled as soon as an attempt starts.
+    _autoStart = Timer(const Duration(milliseconds: 320), () {
+      if (mounted && !_isLoading && !_succeeded) {
+        _start();
+      }
+    });
+  }
+
+  @override
+  void dispose() {
+    _autoStart?.cancel();
+    super.dispose();
+  }
+
+  Future<void> _start() async {
+    if (_isLoading || _succeeded) return;
+    _autoStart?.cancel();
+
+    setState(() {
+      _isLoading = true;
+      _error = null;
+      _cancelled = false;
+    });
+
+    try {
+      final success = await context.read<AuthService>().signInWithGoogle();
+      if (!mounted) return;
+
+      if (success) {
+        setState(() {
+          _isLoading = false;
+          _succeeded = true;
+        });
+        await Future.delayed(const Duration(milliseconds: 650));
+        if (mounted) {
+          Navigator.of(context).pop(true);
+        }
+        return;
+      }
+
+      setState(() {
+        _isLoading = false;
+        _cancelled = true;
+      });
+    } catch (error) {
+      if (!mounted) return;
+      setState(() {
+        _isLoading = false;
+        _cancelled = false;
+        _error = ApiClient.errorMessage(
+          error,
+          fallback: error is GoogleSignInUnavailable
+              ? error.message
+              : 'Connexion Google impossible. Réessayez.',
+        );
+      });
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    final surface = isDark ? FlexColors.neutral800 : Colors.white;
+    final border = isDark ? FlexColors.neutral700 : FlexColors.neutral200;
+    final titleColor = isDark ? FlexColors.neutral0 : FlexColors.neutral800;
+    final softColor = isDark ? FlexColors.neutral400 : FlexColors.neutral500;
+    final bottomInset = MediaQuery.of(context).viewInsets.bottom;
+    final retry = _cancelled || _error != null;
+
+    return PopScope(
+      canPop: !_isLoading,
+      child: AnimatedPadding(
+        duration: const Duration(milliseconds: 180),
+        curve: Curves.easeOut,
+        padding: EdgeInsets.only(bottom: bottomInset),
+        child: Container(
+          decoration: BoxDecoration(
+            color: surface,
+            borderRadius: const BorderRadius.vertical(top: Radius.circular(28)),
+            boxShadow: [
+              BoxShadow(
+                color: Colors.black.withValues(alpha: isDark ? 0.45 : 0.18),
+                blurRadius: 32,
+                offset: const Offset(0, -8),
+              ),
+            ],
+          ),
+          child: SafeArea(
+            top: false,
+            child: Center(
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(maxWidth: 520),
+                child: Padding(
+                  padding: const EdgeInsets.fromLTRB(24, 10, 24, 16),
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Container(
+                        width: 42,
+                        height: 4,
+                        decoration: BoxDecoration(
+                          color: isDark
+                              ? FlexColors.neutral600
+                              : FlexColors.neutral300,
+                          borderRadius: BorderRadius.circular(FlexRadius.full),
+                        ),
+                      ),
+                      const SizedBox(height: 22),
+                      AnimatedContainer(
+                        duration: const Duration(milliseconds: 220),
+                        width: 66,
+                        height: 66,
+                        decoration: BoxDecoration(
+                          color: _succeeded
+                              ? FlexColors.success.withValues(alpha: 0.12)
+                              : (isDark ? FlexColors.neutral700 : Colors.white),
+                          shape: BoxShape.circle,
+                          border: Border.all(
+                            color: _succeeded
+                                ? FlexColors.success.withValues(alpha: 0.35)
+                                : border,
+                          ),
+                          boxShadow: [
+                            BoxShadow(
+                              color: Colors.black.withValues(
+                                alpha: isDark ? 0.3 : 0.08,
+                              ),
+                              blurRadius: 18,
+                              offset: const Offset(0, 6),
+                            ),
+                          ],
+                        ),
+                        child: Center(
+                          child: _succeeded
+                              ? const Icon(
+                                  Icons.check_rounded,
+                                  color: FlexColors.success,
+                                  size: 32,
+                                )
+                              : _isLoading
+                                  ? const SizedBox(
+                                      width: 26,
+                                      height: 26,
+                                      child: CircularProgressIndicator(
+                                        strokeWidth: 2.6,
+                                        color: FlexColors.primary500,
+                                      ),
+                                    )
+                                  : const GoogleGMark(size: 30),
+                        ),
+                      ),
+                      const SizedBox(height: 16),
+                      Text(
+                        _succeeded ? 'Connexion réussie' : 'Continuer avec Google',
+                        style: FlexTextStyles.h2.copyWith(color: titleColor),
+                        textAlign: TextAlign.center,
+                      ),
+                      const SizedBox(height: 8),
+                      AnimatedSwitcher(
+                        duration: const Duration(milliseconds: 200),
+                        child: Text(
+                          _statusText,
+                          key: ValueKey(_statusText),
+                          style: FlexTextStyles.body.copyWith(
+                            color: softColor,
+                            height: 1.45,
+                          ),
+                          textAlign: TextAlign.center,
+                        ),
+                      ),
+                      if (_error != null || _cancelled) ...[
+                        const SizedBox(height: 14),
+                        _StatusBanner(
+                          isError: _error != null,
+                          message: _error ??
+                              'Aucun compte sélectionné. Choisissez un compte Google pour continuer.',
+                        ),
+                      ],
+                      const SizedBox(height: 22),
+                      SizedBox(
+                        width: double.infinity,
+                        child: OutlinedButton(
+                          onPressed: _isLoading || _succeeded ? null : _start,
+                          style: OutlinedButton.styleFrom(
+                            backgroundColor: isDark
+                                ? FlexColors.neutral700
+                                : Colors.white,
+                            foregroundColor: titleColor,
+                            disabledBackgroundColor: isDark
+                                ? FlexColors.neutral700
+                                : FlexColors.neutral50,
+                            disabledForegroundColor: softColor,
+                            side: BorderSide(color: border),
+                            padding: const EdgeInsets.symmetric(vertical: 15),
+                            shape: RoundedRectangleBorder(
+                              borderRadius: BorderRadius.circular(14),
+                            ),
+                          ),
+                          child: AnimatedSwitcher(
+                            duration: const Duration(milliseconds: 180),
+                            child: _isLoading
+                                ? const Row(
+                                    key: ValueKey('loading'),
+                                    mainAxisAlignment: MainAxisAlignment.center,
+                                    children: [
+                                      SizedBox(
+                                        width: 18,
+                                        height: 18,
+                                        child: CircularProgressIndicator(
+                                          strokeWidth: 2,
+                                          color: FlexColors.primary500,
+                                        ),
+                                      ),
+                                      SizedBox(width: 10),
+                                      Text('Connexion en cours…'),
+                                    ],
+                                  )
+                                : Row(
+                                    key: ValueKey(retry ? 'retry' : 'idle'),
+                                    mainAxisAlignment: MainAxisAlignment.center,
+                                    children: [
+                                      const GoogleGMark(size: 20),
+                                      const SizedBox(width: 10),
+                                      Text(
+                                        retry
+                                            ? 'Réessayer avec Google'
+                                            : 'Choisir un compte Google',
+                                      ),
+                                    ],
+                                  ),
+                          ),
+                        ),
+                      ),
+                      const SizedBox(height: 14),
+                      Row(
+                        mainAxisAlignment: MainAxisAlignment.center,
+                        children: [
+                          Icon(
+                            Icons.lock_outline_rounded,
+                            size: 14,
+                            color: softColor,
+                          ),
+                          const SizedBox(width: 6),
+                          Flexible(
+                            child: Text(
+                              'Connexion sécurisée par Google. Aucun mot de passe nécessaire.',
+                              style: FlexTextStyles.caption.copyWith(
+                                color: softColor,
+                              ),
+                              textAlign: TextAlign.center,
+                            ),
+                          ),
+                        ],
+                      ),
+                      const SizedBox(height: 4),
+                      TextButton(
+                        onPressed: _isLoading
+                            ? null
+                            : () => Navigator.of(context).pop(false),
+                        child: Text(
+                          'Annuler',
+                          style: TextStyle(
+                            color: softColor,
+                            fontWeight: FontWeight.w500,
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  String get _statusText {
+    if (_succeeded) {
+      return 'Votre compte Google est maintenant connecté à Flex.';
+    }
+    if (_isLoading) {
+      return 'Ouverture du sélecteur de comptes Google…';
+    }
+    if (_error != null) {
+      return 'La connexion n\'a pas abouti. Vous pouvez réessayer.';
+    }
+    if (_cancelled) {
+      return 'Aucun compte sélectionné pour le moment.';
+    }
+    return 'Choisissez le compte Google à utiliser pour vous connecter à Flex.';
+  }
+}
+
+class _StatusBanner extends StatelessWidget {
+  final bool isError;
+  final String message;
+
+  const _StatusBanner({required this.isError, required this.message});
+
+  @override
+  Widget build(BuildContext context) {
+    final color = isError ? FlexColors.error : FlexColors.info;
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+      decoration: BoxDecoration(
+        color: color.withValues(alpha: 0.08),
+        borderRadius: BorderRadius.circular(12),
+        border: Border.all(color: color.withValues(alpha: 0.28)),
+      ),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Icon(
+            isError
+                ? Icons.error_outline_rounded
+                : Icons.info_outline_rounded,
+            size: 18,
+            color: color,
+          ),
+          const SizedBox(width: 8),
+          Expanded(
+            child: Text(
+              message,
+              style: FlexTextStyles.caption.copyWith(
+                color: color,
+                height: 1.4,
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}

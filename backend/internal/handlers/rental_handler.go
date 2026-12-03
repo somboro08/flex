@@ -44,7 +44,9 @@ func rentalToMap(r *models.Rental) gin.H {
 	}
 	if r.Voyageur != nil {
 		voyageurNom = r.Voyageur.FullName()
-		voyageurTelephone = r.Voyageur.Telephone
+		if r.Voyageur.Telephone != nil {
+			voyageurTelephone = *r.Voyageur.Telephone
+		}
 		if r.Voyageur.PhotoURL != nil {
 			voyageurPhoto = *r.Voyageur.PhotoURL
 		}
@@ -80,26 +82,26 @@ func rentalToMap(r *models.Rental) gin.H {
 	}
 
 	return gin.H{
-		"id":                 r.ID,
-		"listingId":          r.ListingID,
-		"listingTitle":       listingTitle,
-		"listingVille":       listingVille,
-		"listingPhoto":       listingPhoto,
-		"hoteId":             r.HoteID,
-		"hoteNom":            hoteNom,
-		"voyageurId":         r.VoyageurID,
-		"voyageurNom":        voyageurNom,
-		"voyageurTelephone":  voyageurTelephone,
-		"voyageurPhoto":      voyageurPhoto,
-		"startDate":          r.StartDate.Format("2006-01-02T00:00:00Z"),
-		"endDate":            r.EndDate,
-		"monthlyRent":        r.MonthlyRent,
-		"caution":            r.Caution,
-		"billingDay":         r.BillingDay,
-		"periodStatus":       r.PeriodStatus,
-		"payments":           payments,
-		"requests":           requests,
-		"createdAt":          r.CreatedAt,
+		"id":                r.ID,
+		"listingId":         r.ListingID,
+		"listingTitle":      listingTitle,
+		"listingVille":      listingVille,
+		"listingPhoto":      listingPhoto,
+		"hoteId":            r.HoteID,
+		"hoteNom":           hoteNom,
+		"voyageurId":        r.VoyageurID,
+		"voyageurNom":       voyageurNom,
+		"voyageurTelephone": voyageurTelephone,
+		"voyageurPhoto":     voyageurPhoto,
+		"startDate":         r.StartDate.Format("2006-01-02T00:00:00Z"),
+		"endDate":           r.EndDate,
+		"monthlyRent":       r.MonthlyRent,
+		"caution":           r.Caution,
+		"billingDay":        r.BillingDay,
+		"periodStatus":      r.PeriodStatus,
+		"payments":          payments,
+		"requests":          requests,
+		"createdAt":         r.CreatedAt,
 	}
 }
 
@@ -164,12 +166,12 @@ func (h *RentalHandler) GetByID(c *gin.Context) {
 }
 
 type createRentalInput struct {
-	ListingID          string  `json:"listingId" binding:"required"`
-	VoyageurTelephone  string  `json:"voyageurTelephone" binding:"required"`
-	StartDate          string  `json:"startDate" binding:"required"`
-	MonthlyRent        float64 `json:"monthlyRent" binding:"required"`
-	Caution            float64 `json:"caution"`
-	BillingDay         int     `json:"billingDay"`
+	ListingID         string  `json:"listingId" binding:"required"`
+	VoyageurTelephone string  `json:"voyageurTelephone" binding:"required"`
+	StartDate         string  `json:"startDate" binding:"required"`
+	MonthlyRent       float64 `json:"monthlyRent" binding:"required"`
+	Caution           float64 `json:"caution"`
+	BillingDay        int     `json:"billingDay"`
 }
 
 // Create crée un bail mensuel (réservé au propriétaire du logement).
@@ -237,13 +239,13 @@ func (h *RentalHandler) Create(c *gin.Context) {
 	}
 
 	rental := &models.Rental{
-		ListingID:   listingID,
-		HoteID:      userID,
-		VoyageurID:  voyageurID,
-		StartDate:   startDate,
-		MonthlyRent: input.MonthlyRent,
-		Caution:     input.Caution,
-		BillingDay:  billingDay,
+		ListingID:    listingID,
+		HoteID:       userID,
+		VoyageurID:   voyageurID,
+		StartDate:    startDate,
+		MonthlyRent:  input.MonthlyRent,
+		Caution:      input.Caution,
+		BillingDay:   billingDay,
 		PeriodStatus: models.RentalActive,
 	}
 

@@ -1,7 +1,21 @@
+import 'package:dio/dio.dart';
 import 'package:flutter/foundation.dart';
+import 'package:google_sign_in/google_sign_in.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'api_client.dart';
+import '../config/google_config.dart';
 import '../models/models.dart';
+
+/// Raised when the native Google flow cannot start or returns no usable token.
+/// A `false` return value from [AuthService.signInWithGoogle] means the user
+/// cancelled the account chooser.
+class GoogleSignInUnavailable implements Exception {
+  final String message;
+  const GoogleSignInUnavailable(this.message);
+
+  @override
+  String toString() => message;
+}
 
 class AuthService extends ChangeNotifier {
   static final AuthService _instance = AuthService._internal();
@@ -86,6 +100,89 @@ class AuthService extends ChangeNotifier {
       rethrow;
     }
     return false;
+  }
+
+  /// Connexion native avec Google.
+  ///
+  /// Ouvre le sélecteur de compte Android/iOS (aucune redirection navigateur),
+  /// récupère l'ID token puis l'échange contre des JWT Flex via
+  /// `POST /auth/google`.
+  ///
+  /// Retourne `false` si l'utilisateur ferme le sélecteur de compte, et lève
+  /// une [GoogleSignInUnavailable] (ou l'erreur réseau d'origine) en cas de
+  /// problème.
+  Future<bool> signInWithGoogle() async {
+    if (!GoogleConfig.isNativePlatform) {
+      throw const GoogleSignInUnavailable(
+        'La connexion Google native est disponible sur Android et iOS.',
+      );
+    }
+    if (!GoogleConfig.isConfigured) {
+      throw const GoogleSignInUnavailable(
+        'La connexion Google n\'est pas configurée sur cette version de l\'application.',
+      );
+    }
+
+    try {
+      final iosClientId = GoogleConfig.iosClientId.trim();
+      final googleSignIn = GoogleSignIn(
+        scopes: const ['email', 'profile'],
+        serverClientId: GoogleConfig.webClientId.trim(),
+        clientId: !kIsWeb &&
+                defaultTargetPlatform == TargetPlatform.iOS &&
+                iosClientId.isNotEmpty
+            ? iosClientId
+            : null,
+      );
+
+      // Ne pas appeler signOut() avant chaque tentative : Google affiche
+      // directement le sélecteur de comptes et le flux reste fluide.
+      final account = await googleSignIn.signIn();
+      if (account == null) {
+        return false;
+      }
+
+      final authentication = await account.authentication;
+      final idToken = authentication.idToken;
+      if (idToken == null || idToken.isEmpty) {
+        throw const GoogleSignInUnavailable(
+          'Google n\'a pas fourni de jeton. Vérifiez le client OAuth Android et son SHA-1.',
+        );
+      }
+
+      final response = await _api.dio.post(
+        '/auth/google',
+        data: {'idToken': idToken},
+      );
+
+      if (response.statusCode == 200) {
+        await _storeSession(response.data['data']);
+        return true;
+      }
+
+      throw const GoogleSignInUnavailable(
+        'Connexion Google refusée par le serveur.',
+      );
+    } on GoogleSignInUnavailable {
+      rethrow;
+    } on DioException {
+      // Laisse l'écran afficher le message renvoyé par l'API.
+      rethrow;
+    } catch (error) {
+      debugPrint('Google native sign-in error: $error');
+      final details = error.toString().toLowerCase();
+      if (details.contains('cancel') || details.contains('sign_in_canceled')) {
+        return false;
+      }
+      if (details.contains('network')) {
+        throw const GoogleSignInUnavailable(
+          'Impossible de joindre Google. Vérifiez votre connexion internet.',
+        );
+      }
+      throw const GoogleSignInUnavailable(
+        'Connexion Google impossible. Réessayez dans un instant.',
+      );
+    }
   }
 
   Future<void> _storeSession(Map<String, dynamic> data) async {
@@ -212,6 +309,18 @@ class AuthService extends ChangeNotifier {
     } catch (e) {
       debugPrint('Logout error on backend: $e');
     } finally {
+      // Clear the native Google session too, so the next login can pick a
+      // different account instead of silently reusing the previous one.
+      try {
+        if (GoogleConfig.isNativePlatform && GoogleConfig.isConfigured) {
+          await GoogleSignIn(
+            serverClientId: GoogleConfig.webClientId.trim(),
+          ).signOut();
+        }
+      } catch (e) {
+        debugPrint('Google sign-out ignored: $e');
+      }
+
       await ApiClient.clearSession();
       _accessToken = null;
       _currentUser = null;

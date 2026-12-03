@@ -116,6 +116,7 @@ backend/
 | GET | /api/v1/readiness | - | Readiness check |
 | POST | /api/v1/auth/register | - | Inscription |
 | POST | /api/v1/auth/login | - | Connexion |
+| POST | /api/v1/auth/google | - | Connexion native Google (ID token) |
 | POST | /api/v1/auth/refresh | - | Rafraîchir token |
 | POST | /api/v1/auth/otp/send | - | Envoyer OTP |
 | POST | /api/v1/auth/otp/verify | - | Vérifier OTP |

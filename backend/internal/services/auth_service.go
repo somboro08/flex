@@ -40,14 +40,15 @@ const (
 )
 
 type AuthService struct {
-	userRepo    *repository.UserRepository
-	sessionRepo *repository.SessionRepository
-	otpRepo     *repository.OTPRepository
-	jwt         *jwt.JWTManager
-	cfg         *config.Config
-	validator   *validator.Validator
-	emailSvc    *EmailService
-	smsSvc      *SMSService
+	userRepo       *repository.UserRepository
+	sessionRepo    *repository.SessionRepository
+	otpRepo        *repository.OTPRepository
+	jwt            *jwt.JWTManager
+	cfg            *config.Config
+	validator      *validator.Validator
+	emailSvc       *EmailService
+	smsSvc         *SMSService
+	googleVerifier *googleIDTokenVerifier
 }
 
 func NewAuthService(
@@ -61,14 +62,15 @@ func NewAuthService(
 	smsSvc *SMSService,
 ) *AuthService {
 	return &AuthService{
-		userRepo:    userRepo,
-		sessionRepo: sessionRepo,
-		otpRepo:     otpRepo,
-		jwt:         jwt,
-		cfg:         cfg,
-		validator:   v,
-		emailSvc:    emailSvc,
-		smsSvc:      smsSvc,
+		userRepo:       userRepo,
+		sessionRepo:    sessionRepo,
+		otpRepo:        otpRepo,
+		jwt:            jwt,
+		cfg:            cfg,
+		validator:      v,
+		emailSvc:       emailSvc,
+		smsSvc:         smsSvc,
+		googleVerifier: newGoogleIDTokenVerifier(cfg.Google.ClientID),
 	}
 }
 
@@ -187,7 +189,7 @@ func (s *AuthService) Register(ctx context.Context, req RegisterRequest, deviceI
 	user := &models.User{
 		Nom:          req.Nom,
 		Prenom:       req.Prenom,
-		Telephone:    req.Telephone,
+		Telephone:    &req.Telephone,
 		Email:        req.Email,
 		PasswordHash: string(hashedPassword),
 		Role:         req.Role,
@@ -267,6 +269,134 @@ func (s *AuthService) Login(ctx context.Context, req LoginRequest, deviceInfo, i
 	user.LastLoginAt = &now
 
 	return &AuthResponse{User: user, TokenPair: tokens}, nil
+}
+
+// LoginWithGoogle verifies a native Google ID token and issues a Flex session.
+// Existing accounts are matched by e-mail; first-time users get a passwordless
+// account whose phone number can be completed later from the profile screen.
+func (s *AuthService) LoginWithGoogle(ctx context.Context, idToken, deviceInfo, ipAddress, userAgent string) (*AuthResponse, error) {
+	identity, err := s.googleVerifier.Verify(ctx, idToken)
+	if err != nil {
+		return nil, err
+	}
+	if !identity.EmailVerified {
+		return nil, ErrGoogleEmailUnverified
+	}
+
+	email := strings.ToLower(strings.TrimSpace(identity.Email))
+	if email == "" {
+		return nil, ErrGoogleTokenInvalid
+	}
+
+	user, err := s.userRepo.FindByEmail(ctx, email)
+	if err != nil {
+		if !errors.Is(err, repository.ErrUserNotFound) {
+			return nil, err
+		}
+
+		user, err = s.createGoogleUser(ctx, identity, email)
+		if err != nil {
+			// A concurrent request may have created the same account between
+			// our lookup and insert. Re-read before giving up.
+			user, err = s.userRepo.FindByEmail(ctx, email)
+			if err != nil {
+				return nil, err
+			}
+		}
+	}
+
+	if !user.IsActive {
+		return nil, ErrAccountLocked
+	}
+
+	now := time.Now().UTC()
+	fields := map[string]interface{}{"last_login_at": &now}
+	if user.PhotoURL == nil || *user.PhotoURL == "" {
+		if identity.Picture != "" {
+			photo := identity.Picture
+			fields["photo_url"] = photo
+			user.PhotoURL = &photo
+		}
+	}
+	if user.EmailVerifiedAt == nil {
+		fields["email_verified_at"] = &now
+	}
+	_ = s.userRepo.UpdateFields(ctx, user.ID, fields)
+	user.LastLoginAt = &now
+
+	tokens, err := s.jwt.GenerateTokenPair(user.ID, string(user.Role))
+	if err != nil {
+		return nil, fmt.Errorf("failed to generate tokens: %w", err)
+	}
+
+	if err := s.saveSession(ctx, user.ID, tokens.RefreshToken, deviceInfo, ipAddress, userAgent); err != nil {
+		log.Warn().Err(err).Msg("failed to save session after Google login")
+	}
+	if err := s.userRepo.UpdateRefreshToken(ctx, user.ID, tokens.RefreshToken); err != nil {
+		log.Warn().Err(err).Msg("failed to update refresh token after Google login")
+	}
+
+	return &AuthResponse{User: user, TokenPair: tokens}, nil
+}
+
+func (s *AuthService) createGoogleUser(ctx context.Context, identity *googleIdentity, email string) (*models.User, error) {
+	prenom, nom := googleDisplayNames(identity)
+	now := time.Now().UTC()
+
+	user := &models.User{
+		Nom:             nom,
+		Prenom:          prenom,
+		Email:           &email,
+		PasswordHash:    "",
+		Role:            models.RoleVoyageur,
+		IsVerified:      false,
+		IsOnboarded:     false,
+		IsActive:        true,
+		EmailVerifiedAt: &now,
+	}
+	if identity.Picture != "" {
+		photo := identity.Picture
+		user.PhotoURL = &photo
+	}
+
+	if err := s.userRepo.Create(ctx, user); err != nil {
+		return nil, fmt.Errorf("failed to create Google user: %w", err)
+	}
+	return user, nil
+}
+
+func googleDisplayNames(identity *googleIdentity) (prenom, nom string) {
+	prenom = strings.TrimSpace(identity.GivenName)
+	nom = strings.TrimSpace(identity.FamilyName)
+
+	if prenom == "" || nom == "" {
+		parts := strings.Fields(identity.Name)
+		if len(parts) > 0 {
+			if prenom == "" {
+				prenom = parts[0]
+			}
+			if nom == "" && len(parts) > 1 {
+				nom = strings.Join(parts[1:], " ")
+			}
+		}
+	}
+
+	if prenom == "" {
+		prenom = "Utilisateur"
+	}
+	if nom == "" {
+		nom = "Flex"
+	}
+
+	return truncateRunes(prenom, 100), truncateRunes(nom, 100)
+}
+
+func truncateRunes(value string, max int) string {
+	runes := []rune(value)
+	if len(runes) <= max {
+		return value
+	}
+	return string(runes[:max])
 }
 
 func (s *AuthService) RefreshToken(ctx context.Context, refreshToken string, deviceInfo, ipAddress, userAgent string) (*AuthResponse, error) {

@@ -31,18 +31,18 @@ type Handlers struct {
 
 func NewHandlers(db *gorm.DB, redis *redis.Client, cfg *config.Config) *Handlers {
 	// Repositories
-	userRepo    := repository.NewUserRepository(db)
+	userRepo := repository.NewUserRepository(db)
 	sessionRepo := repository.NewSessionRepository(db)
-	otpRepo     := repository.NewOTPRepository(db)
+	otpRepo := repository.NewOTPRepository(db)
 	listingRepo := repository.NewListingRepository(db)
 	bookingRepo := repository.NewBookingRepository(db)
-	visitRepo   := repository.NewVisitRepository(db)
-	auditRepo   := repository.NewAuditRepository(db)
+	visitRepo := repository.NewVisitRepository(db)
+	auditRepo := repository.NewAuditRepository(db)
 	messageRepo := repository.NewMessageRepository(db)
-	reviewRepo  := repository.NewReviewRepository(db)
-	notifRepo   := repository.NewNotificationRepository(db)
+	reviewRepo := repository.NewReviewRepository(db)
+	notifRepo := repository.NewNotificationRepository(db)
 	paymentRepo := repository.NewPaymentRepository(db)
-	rentalRepo  := repository.NewRentalRepository(db)
+	rentalRepo := repository.NewRentalRepository(db)
 
 	// JWT
 	jwtManager := jwt.New(cfg.JWT)
@@ -51,26 +51,26 @@ func NewHandlers(db *gorm.DB, redis *redis.Client, cfg *config.Config) *Handlers
 	v := validator.New()
 
 	// Services
-	emailSvc    := services.NewEmailService(cfg.Email)
-	smsSvc      := services.NewSMSService(cfg.SMS)
+	emailSvc := services.NewEmailService(cfg.Email)
+	smsSvc := services.NewSMSService(cfg.SMS)
 	authService := services.NewAuthService(userRepo, sessionRepo, otpRepo, jwtManager, cfg, v, emailSvc, smsSvc)
-	notifier    := services.NewNotifier(notifRepo)
+	notifier := services.NewNotifier(notifRepo)
 
 	// Handlers
-	authHandler         := NewAuthHandler(authService, userRepo, listingRepo)
-	healthHandler       := NewHealthHandler(db, redis)
-	listingHandler      := NewListingHandler(listingRepo)
-	bookingHandler      := NewBookingHandler(bookingRepo, listingRepo, notifier)
-	visitHandler        := NewVisitHandler(visitRepo, listingRepo, notifier)
-	auditHandler        := NewAuditHandler(auditRepo, listingRepo)
-	messageHandler      := NewMessageHandler(messageRepo, userRepo, notifier)
-	reviewHandler       := NewReviewHandler(reviewRepo, bookingRepo, notifier)
+	authHandler := NewAuthHandler(authService, userRepo, listingRepo)
+	healthHandler := NewHealthHandler(db, redis)
+	listingHandler := NewListingHandler(listingRepo)
+	bookingHandler := NewBookingHandler(bookingRepo, listingRepo, notifier)
+	visitHandler := NewVisitHandler(visitRepo, listingRepo, notifier)
+	auditHandler := NewAuditHandler(auditRepo, listingRepo)
+	messageHandler := NewMessageHandler(messageRepo, userRepo, notifier)
+	reviewHandler := NewReviewHandler(reviewRepo, bookingRepo, notifier)
 	notificationHandler := NewNotificationHandler(notifRepo)
-	paymentHandler      := NewPaymentHandler(paymentRepo, bookingRepo, notifier)
-	rentalHandler       := NewRentalHandler(rentalRepo, listingRepo, userRepo, notifier)
-	uploadHandler       := NewUploadHandler("./uploads", cfg.Cloudinary)
-	wsHandler           := NewWSHandler()
-	adminHandler        := NewAdminHandler(userRepo, listingRepo, bookingRepo, auditRepo)
+	paymentHandler := NewPaymentHandler(paymentRepo, bookingRepo, notifier)
+	rentalHandler := NewRentalHandler(rentalRepo, listingRepo, userRepo, notifier)
+	uploadHandler := NewUploadHandler("./uploads", cfg.Cloudinary)
+	wsHandler := NewWSHandler()
+	adminHandler := NewAdminHandler(userRepo, listingRepo, bookingRepo, auditRepo)
 
 	return &Handlers{
 		Auth:         authHandler,
@@ -95,8 +95,8 @@ func SetupRouter(h *Handlers, cfg *config.Config, db *gorm.DB, rdb *redis.Client
 
 	// Middleware
 	authMiddleware := middleware.NewAuthMiddleware(jwt.New(cfg.JWT), repository.NewUserRepository(db))
-	rateLimit      := middleware.NewRateLimitMiddleware(rdb, cfg.RateLimit)
-	logger         := middleware.NewGinLoggerMiddleware(cfg.LogLevelZero())
+	rateLimit := middleware.NewRateLimitMiddleware(rdb, cfg.RateLimit)
+	logger := middleware.NewGinLoggerMiddleware(cfg.LogLevelZero())
 
 	r.Use(logger.Logger())
 	r.Use(middleware.NewCORSConfig(cfg.CORS.AllowedOrigins))
@@ -131,6 +131,7 @@ func SetupRouter(h *Handlers, cfg *config.Config, db *gorm.DB, rdb *redis.Client
 		{
 			auth.POST("/register", h.Auth.Register)
 			auth.POST("/login", h.Auth.Login)
+			auth.POST("/google", h.Auth.GoogleLogin)
 			auth.POST("/refresh", h.Auth.RefreshToken)
 			auth.POST("/otp/send", rateLimit.OTP(), h.Auth.SendOTP)
 			auth.POST("/otp/verify", rateLimit.OTP(), h.Auth.VerifyOTP)

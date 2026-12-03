@@ -41,6 +41,10 @@ type refreshInput struct {
 	RefreshToken string `json:"refreshToken" binding:"required"`
 }
 
+type googleLoginInput struct {
+	IDToken string `json:"idToken" binding:"required"`
+}
+
 type sendOTPInput struct {
 	Identifier string `json:"identifier" binding:"required"`
 	Purpose    string `json:"purpose" binding:"required"`
@@ -120,6 +124,41 @@ func (h *AuthHandler) Login(c *gin.Context) {
 	}
 
 	response.OK(c, "Connexion réussie", result)
+}
+
+// GoogleLogin exchanges a native Google ID token for Flex JWT tokens.
+func (h *AuthHandler) GoogleLogin(c *gin.Context) {
+	var input googleLoginInput
+	if err := c.ShouldBindJSON(&input); err != nil {
+		response.BadRequest(c, "Jeton Google requis")
+		return
+	}
+
+	deviceInfo := c.GetHeader("User-Agent")
+	ipAddress := c.ClientIP()
+	userAgent := c.GetHeader("User-Agent")
+
+	result, err := h.authService.LoginWithGoogle(c.Request.Context(), input.IDToken, deviceInfo, ipAddress, userAgent)
+	if err != nil {
+		switch {
+		case errors.Is(err, services.ErrGoogleNotConfigured):
+			response.Error(c, http.StatusServiceUnavailable, "GOOGLE_NOT_CONFIGURED",
+				"La connexion Google n'est pas encore configurée sur ce serveur.")
+		case errors.Is(err, services.ErrGoogleTokenInvalid):
+			response.Error(c, http.StatusUnauthorized, "GOOGLE_TOKEN_INVALID",
+				"La connexion Google a expiré ou n'est pas valide. Réessayez.")
+		case errors.Is(err, services.ErrGoogleEmailUnverified):
+			response.Error(c, http.StatusForbidden, "GOOGLE_EMAIL_UNVERIFIED",
+				"Votre adresse e-mail Google doit être vérifiée.")
+		case errors.Is(err, services.ErrAccountLocked):
+			response.Error(c, http.StatusForbidden, "ACCOUNT_LOCKED", err.Error())
+		default:
+			response.InternalError(c, "Connexion Google impossible")
+		}
+		return
+	}
+
+	response.OK(c, "Connexion Google réussie", result)
 }
 
 func (h *AuthHandler) RefreshToken(c *gin.Context) {

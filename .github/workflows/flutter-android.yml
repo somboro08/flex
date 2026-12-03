@@ -90,11 +90,24 @@ jobs:
           esac
           echo "API_BASE_URL=$API_BASE_URL" >> "$GITHUB_ENV"
 
+      - name: Configure Google Sign-In
+        env:
+          # Public OAuth client id (safe to embed). Override it with a GitHub
+          # repository variable when pointing the app at another Google project.
+          GOOGLE_WEB_CLIENT_ID: ${{ vars.GOOGLE_WEB_CLIENT_ID || '272797549782-asb4ov7vib75dhi09uukr8riod1bk9c4.apps.googleusercontent.com' }}
+        run: |
+          if [ -z "$GOOGLE_WEB_CLIENT_ID" ]; then
+            echo "::warning::GOOGLE_WEB_CLIENT_ID is not set. The Google button will stay disabled in this APK."
+          fi
+          echo "GOOGLE_WEB_CLIENT_ID=$GOOGLE_WEB_CLIENT_ID" >> "$GITHUB_ENV"
+
       - name: Build release APK
         shell: bash
         run: |
           set -o pipefail
-          flutter build apk --release --dart-define=API_BASE_URL="$API_BASE_URL" 2>&1 | tee build-apk.log
+          flutter build apk --release \
+            --dart-define=API_BASE_URL="$API_BASE_URL" \
+            --dart-define=GOOGLE_WEB_CLIENT_ID="$GOOGLE_WEB_CLIENT_ID" 2>&1 | tee build-apk.log
 
       - name: Publish build log on failure
         if: failure()
