@@ -34,6 +34,50 @@ mais l'ID token qu'elle produit est vérifié par le backend avec
 [GOOGLE_SIGN_IN.md](GOOGLE_SIGN_IN.md) pour créer le client Android et son
 empreinte SHA-1.
 
+## Signature stable de l'APK
+
+Par défaut, un build sans keystore utilise la clé debug du runner GitHub, dont
+l'empreinte **change à chaque build**. Google Sign-In refuse alors l'APK
+(`ApiException: 10`). Pour avoir une signature stable :
+
+1. Générer un keystore de release (une seule fois) et le sauvegarder :
+
+   ```powershell
+   keytool -genkeypair -v `
+     -keystore android/app/flex-release.jks `
+     -alias flex -keyalg RSA -keysize 2048 -validity 10000 `
+     -storepass "<mot-de-passe>" -keypass "<mot-de-passe>" `
+     -dname "CN=Flex, OU=Mobile, O=Flex, L=Cotonou, ST=Littoral, C=BJ"
+   ```
+
+2. Ajouter ces secrets dans **Settings → Secrets and variables → Actions →
+   Secrets** :
+
+   | Secret | Valeur |
+   | --- | --- |
+   | `KEYSTORE_BASE64` | contenu base64 du fichier `.jks` |
+   | `KEYSTORE_PASSWORD` | mot de passe du keystore |
+   | `KEY_ALIAS` | `flex` |
+   | `KEY_PASSWORD` | mot de passe de la clé |
+
+   Encodage base64 sous PowerShell :
+
+   ```powershell
+   [Convert]::ToBase64String([IO.File]::ReadAllBytes("android/app/flex-release.jks")) |
+     Set-Content -NoNewline -Encoding ascii keystore.b64
+   ```
+
+3. Enregistrer le **SHA-1 du keystore de release** dans le client OAuth
+   **Android** (Google Cloud). Le workflow affiche l'empreinte utilisée dans
+   l'étape **Verify APK signature**.
+
+4. Ne jamais committer `key.properties`, le `.jks` ni les mots de passe.
+   Sauvegarder le keystore : sans lui, les mises à jour ne pourront plus
+   s'installer par-dessus l'application existante.
+
+Sans ces secrets, le workflow continue de fonctionner mais signe avec la clé
+debug du runner et affiche un avertissement.
+
 ## Récupérer l'APK
 
 Après un push sur `main` ou sur la branche de configuration, ou après une exécution manuelle :
