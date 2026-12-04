@@ -24,11 +24,15 @@ const (
 )
 
 type User struct {
-	ID                  uuid.UUID      `gorm:"type:uuid;primaryKey;default:uuid_generate_v4()" json:"id"`
-	Nom                 string         `gorm:"size:100;not null" json:"nom" binding:"required"`
-	Prenom              string         `gorm:"size:100;not null" json:"prenom" binding:"required"`
-	Telephone           *string        `gorm:"size:20;uniqueIndex" json:"telephone,omitempty"`
-	Email               *string        `gorm:"size:255;uniqueIndex" json:"email,omitempty"`
+	ID        uuid.UUID `gorm:"type:uuid;primaryKey;default:uuid_generate_v4()" json:"id"`
+	Nom       string    `gorm:"size:100;not null" json:"nom" binding:"required"`
+	Prenom    string    `gorm:"size:100;not null" json:"prenom" binding:"required"`
+	Telephone *string   `gorm:"size:20;uniqueIndex" json:"telephone,omitempty"`
+	Email     *string   `gorm:"size:255;uniqueIndex" json:"email,omitempty"`
+	// GoogleSub is the stable "sub" claim of the linked Google account. It is
+	// never exposed to clients; GoogleLinked is the public projection.
+	GoogleSub           *string        `gorm:"size:255;uniqueIndex" json:"-"`
+	GoogleLinked        bool           `gorm:"-" json:"googleLinked"`
 	PasswordHash        string         `gorm:"size:255" json:"-"`
 	PhotoURL            *string        `gorm:"type:text" json:"photoUrl,omitempty"`
 	Role                UserRole       `gorm:"type:user_role;default:voyageur" json:"role"`
@@ -58,6 +62,14 @@ func (u *User) BeforeCreate(tx *gorm.DB) error {
 	if u.ID == uuid.Nil {
 		u.ID = uuid.New()
 	}
+	return nil
+}
+
+// AfterFind keeps the public GoogleLinked flag in sync with the stored
+// identifier, so every JSON response exposes a consistent state without
+// leaking the Google subject itself.
+func (u *User) AfterFind(tx *gorm.DB) error {
+	u.GoogleLinked = u.GoogleSub != nil && *u.GoogleSub != ""
 	return nil
 }
 

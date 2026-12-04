@@ -1,4 +1,3 @@
-import 'package:dio/dio.dart';
 import 'package:flutter/foundation.dart';
 import 'package:google_sign_in/google_sign_in.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -112,6 +111,61 @@ class AuthService extends ChangeNotifier {
   /// une [GoogleSignInUnavailable] (ou l'erreur réseau d'origine) en cas de
   /// problème.
   Future<bool> signInWithGoogle() async {
+    final idToken = await _requestGoogleIdToken();
+    if (idToken == null) {
+      return false;
+    }
+
+    final response = await _api.dio.post(
+      '/auth/google',
+      data: {'idToken': idToken},
+    );
+
+    if (response.statusCode == 200) {
+      await _storeSession(response.data['data']);
+      return true;
+    }
+
+    throw const GoogleSignInUnavailable(
+      'Connexion Google refusée par le serveur.',
+    );
+  }
+
+  /// Associe un compte Google au compte Flex actuellement connecté.
+  ///
+  /// Utile pour les comptes créés avec un numéro de téléphone (ou un autre
+  /// e-mail) : ils peuvent ensuite se connecter avec Google sans mot de passe.
+  /// Retourne `false` si l'utilisateur ferme le sélecteur de compte.
+  Future<bool> linkGoogleAccount() async {
+    final idToken = await _requestGoogleIdToken();
+    if (idToken == null) {
+      return false;
+    }
+
+    final response = await _api.dio.post(
+      '/auth/google/link',
+      data: {'idToken': idToken},
+    );
+
+    if (response.statusCode == 200) {
+      final userMap = response.data['data'];
+      if (userMap is Map<String, dynamic>) {
+        _currentUser = FlexUser.fromMap(userMap);
+      } else {
+        await fetchProfile();
+      }
+      notifyListeners();
+      return true;
+    }
+
+    throw const GoogleSignInUnavailable(
+      'Association Google refusée par le serveur.',
+    );
+  }
+
+  /// Opens the native Google account picker and returns a fresh ID token, or
+  /// `null` when the user dismisses the picker.
+  Future<String?> _requestGoogleIdToken() async {
     if (!GoogleConfig.isNativePlatform) {
       throw const GoogleSignInUnavailable(
         'La connexion Google native est disponible sur Android et iOS.',
@@ -139,7 +193,7 @@ class AuthService extends ChangeNotifier {
       // directement le sélecteur de comptes et le flux reste fluide.
       final account = await googleSignIn.signIn();
       if (account == null) {
-        return false;
+        return null;
       }
 
       final authentication = await account.authentication;
@@ -149,30 +203,14 @@ class AuthService extends ChangeNotifier {
           'Google n\'a pas fourni de jeton. Vérifiez le client OAuth Android et son SHA-1.',
         );
       }
-
-      final response = await _api.dio.post(
-        '/auth/google',
-        data: {'idToken': idToken},
-      );
-
-      if (response.statusCode == 200) {
-        await _storeSession(response.data['data']);
-        return true;
-      }
-
-      throw const GoogleSignInUnavailable(
-        'Connexion Google refusée par le serveur.',
-      );
+      return idToken;
     } on GoogleSignInUnavailable {
-      rethrow;
-    } on DioException {
-      // Laisse l'écran afficher le message renvoyé par l'API.
       rethrow;
     } catch (error) {
       debugPrint('Google native sign-in error: $error');
       final details = error.toString().toLowerCase();
       if (details.contains('cancel') || details.contains('sign_in_canceled')) {
-        return false;
+        return null;
       }
       if (details.contains('network')) {
         throw const GoogleSignInUnavailable(

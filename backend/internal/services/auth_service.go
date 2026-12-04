@@ -29,6 +29,11 @@ var (
 	ErrPhoneAlreadyUsed   = errors.New("ce numéro est déjà utilisé")
 	ErrWeakPassword       = errors.New("mot de passe trop faible")
 	ErrTokenRefresh       = errors.New("impossible de rafraîchir le token")
+
+	// Google account linking errors.
+	ErrGoogleAlreadyLinked   = errors.New("un autre compte Google est déjà associé à ce compte Flex")
+	ErrGoogleAccountConflict = errors.New("ce compte Google est déjà associé à un autre compte Flex")
+	ErrGoogleEmailConflict   = errors.New("cette adresse e-mail est déjà utilisée par un autre compte Flex")
 )
 
 const (
@@ -272,8 +277,13 @@ func (s *AuthService) Login(ctx context.Context, req LoginRequest, deviceInfo, i
 }
 
 // LoginWithGoogle verifies a native Google ID token and issues a Flex session.
-// Existing accounts are matched by e-mail; first-time users get a passwordless
-// account whose phone number can be completed later from the profile screen.
+//
+// Accounts are matched by the stable Google subject first, then by verified
+// e-mail. An existing account whose e-mail matches the Google account is
+// linked automatically: Google has already proven that the user owns that
+// mailbox. Users whose Flex account uses another e-mail (or a phone number
+// only) can attach Google from their profile via LinkGoogleAccount. First-time
+// users get a passwordless account whose phone number can be completed later.
 func (s *AuthService) LoginWithGoogle(ctx context.Context, idToken, deviceInfo, ipAddress, userAgent string) (*AuthResponse, error) {
 	identity, err := s.googleVerifier.Verify(ctx, idToken)
 	if err != nil {
@@ -284,24 +294,19 @@ func (s *AuthService) LoginWithGoogle(ctx context.Context, idToken, deviceInfo, 
 	}
 
 	email := strings.ToLower(strings.TrimSpace(identity.Email))
-	if email == "" {
+	sub := strings.TrimSpace(identity.Subject)
+	if email == "" || sub == "" {
 		return nil, ErrGoogleTokenInvalid
 	}
 
-	user, err := s.userRepo.FindByEmail(ctx, email)
+	user, err := s.userRepo.FindByGoogleSub(ctx, sub)
 	if err != nil {
 		if !errors.Is(err, repository.ErrUserNotFound) {
 			return nil, err
 		}
-
-		user, err = s.createGoogleUser(ctx, identity, email)
+		user, err = s.findOrCreateGoogleUser(ctx, identity, email, sub)
 		if err != nil {
-			// A concurrent request may have created the same account between
-			// our lookup and insert. Re-read before giving up.
-			user, err = s.userRepo.FindByEmail(ctx, email)
-			if err != nil {
-				return nil, err
-			}
+			return nil, err
 		}
 	}
 
@@ -323,6 +328,7 @@ func (s *AuthService) LoginWithGoogle(ctx context.Context, idToken, deviceInfo, 
 	}
 	_ = s.userRepo.UpdateFields(ctx, user.ID, fields)
 	user.LastLoginAt = &now
+	user.GoogleLinked = true
 
 	tokens, err := s.jwt.GenerateTokenPair(user.ID, string(user.Role))
 	if err != nil {
@@ -339,7 +345,121 @@ func (s *AuthService) LoginWithGoogle(ctx context.Context, idToken, deviceInfo, 
 	return &AuthResponse{User: user, TokenPair: tokens}, nil
 }
 
-func (s *AuthService) createGoogleUser(ctx context.Context, identity *googleIdentity, email string) (*models.User, error) {
+// findOrCreateGoogleUser resolves the Flex account behind a verified Google
+// identity that is not linked yet. A matching e-mail is linked automatically;
+// otherwise a new passwordless account is created.
+func (s *AuthService) findOrCreateGoogleUser(ctx context.Context, identity *googleIdentity, email, sub string) (*models.User, error) {
+	user, err := s.userRepo.FindByEmail(ctx, email)
+	if err == nil {
+		if user.GoogleSub != nil && *user.GoogleSub != "" && *user.GoogleSub != sub {
+			return nil, ErrGoogleAccountConflict
+		}
+		if user.GoogleSub == nil || *user.GoogleSub == "" {
+			if err := s.userRepo.UpdateFields(ctx, user.ID, map[string]interface{}{"google_sub": sub}); err != nil {
+				return nil, fmt.Errorf("failed to link Google account: %w", err)
+			}
+			user.GoogleSub = &sub
+		}
+		user.GoogleLinked = true
+		return user, nil
+	}
+	if !errors.Is(err, repository.ErrUserNotFound) {
+		return nil, err
+	}
+
+	user, err = s.createGoogleUser(ctx, identity, email, sub)
+	if err == nil {
+		return user, nil
+	}
+
+	// A concurrent request may have created the same account between our
+	// lookup and insert. Re-read by subject, then by e-mail, before giving up.
+	if existing, findErr := s.userRepo.FindByGoogleSub(ctx, sub); findErr == nil {
+		return existing, nil
+	}
+	if existing, findErr := s.userRepo.FindByEmail(ctx, email); findErr == nil {
+		return existing, nil
+	}
+	return nil, err
+}
+
+// LinkGoogleAccount attaches a verified Google identity to an authenticated
+// Flex account. It covers accounts that LoginWithGoogle cannot match by
+// e-mail, typically accounts registered with a phone number only.
+func (s *AuthService) LinkGoogleAccount(ctx context.Context, userID uuid.UUID, idToken string) (*models.User, error) {
+	identity, err := s.googleVerifier.Verify(ctx, idToken)
+	if err != nil {
+		return nil, err
+	}
+	if !identity.EmailVerified {
+		return nil, ErrGoogleEmailUnverified
+	}
+
+	email := strings.ToLower(strings.TrimSpace(identity.Email))
+	sub := strings.TrimSpace(identity.Subject)
+	if email == "" || sub == "" {
+		return nil, ErrGoogleTokenInvalid
+	}
+
+	user, err := s.userRepo.FindByID(ctx, userID)
+	if err != nil {
+		return nil, err
+	}
+
+	if user.GoogleSub != nil && *user.GoogleSub != "" {
+		if *user.GoogleSub == sub {
+			// Already linked to this exact Google account: idempotent success.
+			user.GoogleLinked = true
+			return user, nil
+		}
+		return nil, ErrGoogleAlreadyLinked
+	}
+
+	// The Google account must not already belong to another Flex account.
+	if other, err := s.userRepo.FindByGoogleSub(ctx, sub); err == nil {
+		if other.ID != user.ID {
+			return nil, ErrGoogleAccountConflict
+		}
+	} else if !errors.Is(err, repository.ErrUserNotFound) {
+		return nil, err
+	}
+
+	// The Google e-mail must not already belong to another Flex account.
+	if other, err := s.userRepo.FindByEmail(ctx, email); err == nil {
+		if other.ID != user.ID {
+			return nil, ErrGoogleEmailConflict
+		}
+	} else if !errors.Is(err, repository.ErrUserNotFound) {
+		return nil, err
+	}
+
+	fields := map[string]interface{}{"google_sub": sub}
+	if user.Email == nil || strings.TrimSpace(*user.Email) == "" {
+		fields["email"] = email
+		user.Email = &email
+	}
+	if user.EmailVerifiedAt == nil {
+		now := time.Now().UTC()
+		fields["email_verified_at"] = &now
+		user.EmailVerifiedAt = &now
+	}
+	if user.PhotoURL == nil || *user.PhotoURL == "" {
+		if identity.Picture != "" {
+			photo := identity.Picture
+			fields["photo_url"] = photo
+			user.PhotoURL = &photo
+		}
+	}
+
+	if err := s.userRepo.UpdateFields(ctx, user.ID, fields); err != nil {
+		return nil, fmt.Errorf("failed to link Google account: %w", err)
+	}
+	user.GoogleSub = &sub
+	user.GoogleLinked = true
+	return user, nil
+}
+
+func (s *AuthService) createGoogleUser(ctx context.Context, identity *googleIdentity, email, sub string) (*models.User, error) {
 	prenom, nom := googleDisplayNames(identity)
 	now := time.Now().UTC()
 
@@ -347,6 +467,8 @@ func (s *AuthService) createGoogleUser(ctx context.Context, identity *googleIden
 		Nom:             nom,
 		Prenom:          prenom,
 		Email:           &email,
+		GoogleSub:       &sub,
+		GoogleLinked:    true,
 		PasswordHash:    "",
 		Role:            models.RoleVoyageur,
 		IsVerified:      false,

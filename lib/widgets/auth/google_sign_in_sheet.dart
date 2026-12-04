@@ -9,21 +9,29 @@ import '../../theme/flex_theme.dart';
 import 'google_g_mark.dart';
 
 /// Opens the branded bottom sheet that launches the native Google account
-/// chooser. Returns `true` once a Flex session has been created.
-Future<bool> showGoogleSignInSheet(BuildContext context) async {
+/// chooser. Returns `true` once the Google account is connected.
+///
+/// When [link] is true the sheet attaches Google to the already authenticated
+/// Flex account instead of creating a new session.
+Future<bool> showGoogleSignInSheet(
+  BuildContext context, {
+  bool link = false,
+}) async {
   final result = await showModalBottomSheet<bool>(
     context: context,
     isScrollControlled: true,
     useSafeArea: true,
     backgroundColor: Colors.transparent,
     barrierColor: Colors.black.withValues(alpha: 0.55),
-    builder: (_) => const GoogleSignInSheet(),
+    builder: (_) => GoogleSignInSheet(link: link),
   );
   return result ?? false;
 }
 
 class GoogleSignInSheet extends StatefulWidget {
-  const GoogleSignInSheet({super.key});
+  final bool link;
+
+  const GoogleSignInSheet({super.key, this.link = false});
 
   @override
   State<GoogleSignInSheet> createState() => _GoogleSignInSheetState();
@@ -65,7 +73,10 @@ class _GoogleSignInSheetState extends State<GoogleSignInSheet> {
     });
 
     try {
-      final success = await context.read<AuthService>().signInWithGoogle();
+      final auth = context.read<AuthService>();
+      final success = widget.link
+          ? await auth.linkGoogleAccount()
+          : await auth.signInWithGoogle();
       if (!mounted) return;
 
       if (success) {
@@ -93,7 +104,9 @@ class _GoogleSignInSheetState extends State<GoogleSignInSheet> {
           error,
           fallback: error is GoogleSignInUnavailable
               ? error.message
-              : 'Connexion Google impossible. Réessayez.',
+              : widget.link
+                  ? 'Association Google impossible. Réessayez.'
+                  : 'Connexion Google impossible. Réessayez.',
         );
       });
     }
@@ -193,7 +206,13 @@ class _GoogleSignInSheetState extends State<GoogleSignInSheet> {
                       ),
                       const SizedBox(height: 16),
                       Text(
-                        _succeeded ? 'Connexion réussie' : 'Continuer avec Google',
+                        _succeeded
+                            ? widget.link
+                                ? 'Compte Google associé'
+                                : 'Connexion réussie'
+                            : widget.link
+                                ? 'Associer Google'
+                                : 'Continuer avec Google',
                         style: FlexTextStyles.h2.copyWith(color: titleColor),
                         textAlign: TextAlign.center,
                       ),
@@ -266,7 +285,9 @@ class _GoogleSignInSheetState extends State<GoogleSignInSheet> {
                                       Text(
                                         retry
                                             ? 'Réessayer avec Google'
-                                            : 'Choisir un compte Google',
+                                            : widget.link
+                                                ? 'Choisir le compte à associer'
+                                                : 'Choisir un compte Google',
                                       ),
                                     ],
                                   ),
@@ -285,7 +306,9 @@ class _GoogleSignInSheetState extends State<GoogleSignInSheet> {
                           const SizedBox(width: 6),
                           Flexible(
                             child: Text(
-                              'Connexion sécurisée par Google. Aucun mot de passe nécessaire.',
+                              widget.link
+                                  ? 'Association sécurisée par Google. Vous pourrez ensuite vous connecter sans mot de passe.'
+                                  : 'Connexion sécurisée par Google. Aucun mot de passe nécessaire.',
                               style: FlexTextStyles.caption.copyWith(
                                 color: softColor,
                               ),
@@ -320,18 +343,24 @@ class _GoogleSignInSheetState extends State<GoogleSignInSheet> {
 
   String get _statusText {
     if (_succeeded) {
-      return 'Votre compte Google est maintenant connecté à Flex.';
+      return widget.link
+          ? 'Votre compte Google est maintenant associé à Flex.'
+          : 'Votre compte Google est maintenant connecté à Flex.';
     }
     if (_isLoading) {
       return 'Ouverture du sélecteur de comptes Google…';
     }
     if (_error != null) {
-      return 'La connexion n\'a pas abouti. Vous pouvez réessayer.';
+      return widget.link
+          ? 'L\'association n\'a pas abouti. Vous pouvez réessayer.'
+          : 'La connexion n\'a pas abouti. Vous pouvez réessayer.';
     }
     if (_cancelled) {
       return 'Aucun compte sélectionné pour le moment.';
     }
-    return 'Choisissez le compte Google à utiliser pour vous connecter à Flex.';
+    return widget.link
+        ? 'Choisissez le compte Google à associer à votre compte Flex.'
+        : 'Choisissez le compte Google à utiliser pour vous connecter à Flex.';
   }
 }
 

@@ -11,6 +11,8 @@ import '../../core/responsive/breakpoints.dart';
 import '../../core/responsive/content_container.dart';
 import '../../shared/widgets/adaptive_overlay.dart';
 import '../../shared/widgets/adaptive_dialog_content.dart';
+import '../../widgets/auth/google_sign_in_sheet.dart';
+import '../../widgets/auth/google_g_mark.dart';
 
 class ProfileScreen extends StatelessWidget {
   const ProfileScreen({super.key});
@@ -220,6 +222,34 @@ class ProfileScreen extends StatelessWidget {
             _InfoLine(icon: Icons.email_outlined, text: user.email!),
           ],
           const SizedBox(height: 16),
+          // Connexion Google : permet aux comptes existants (téléphone ou
+          // autre e-mail) de se connecter sans mot de passe.
+          if (user.googleLinked)
+            Row(
+              children: [
+                const Icon(Icons.check_circle_rounded,
+                    size: 18, color: FlexColors.success),
+                const SizedBox(width: 8),
+                Expanded(
+                  child: Text(
+                    'Compte Google associé — connexion sans mot de passe',
+                    style: FlexTextStyles.caption.copyWith(
+                      color: FlexColors.neutral500,
+                    ),
+                  ),
+                ),
+              ],
+            )
+          else
+            SizedBox(
+              width: double.infinity,
+              child: OutlinedButton.icon(
+                onPressed: () => _linkGoogleAccount(context),
+                icon: const GoogleGMark(size: 18),
+                label: const Text('Associer mon compte Google'),
+              ),
+            ),
+          const SizedBox(height: 10),
           // Ligne 3 — action pleine largeur (plus de compression du nom).
           SizedBox(
             width: double.infinity,
@@ -601,6 +631,18 @@ class ProfileScreen extends StatelessWidget {
               ],
             ),
           ),
+        ),
+      ),
+    );
+  }
+
+  Future<void> _linkGoogleAccount(BuildContext context) async {
+    final linked = await showGoogleSignInSheet(context, link: true);
+    if (!context.mounted || !linked) return;
+    ScaffoldMessenger.of(context).showSnackBar(
+      const SnackBar(
+        content: Text(
+          'Compte Google associé. Vous pouvez maintenant vous connecter sans mot de passe.',
         ),
       ),
     );

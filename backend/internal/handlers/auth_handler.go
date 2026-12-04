@@ -150,6 +150,8 @@ func (h *AuthHandler) GoogleLogin(c *gin.Context) {
 		case errors.Is(err, services.ErrGoogleEmailUnverified):
 			response.Error(c, http.StatusForbidden, "GOOGLE_EMAIL_UNVERIFIED",
 				"Votre adresse e-mail Google doit être vérifiée.")
+		case errors.Is(err, services.ErrGoogleAccountConflict):
+			response.Error(c, http.StatusConflict, "GOOGLE_ACCOUNT_CONFLICT", err.Error())
 		case errors.Is(err, services.ErrAccountLocked):
 			response.Error(c, http.StatusForbidden, "ACCOUNT_LOCKED", err.Error())
 		default:
@@ -159,6 +161,47 @@ func (h *AuthHandler) GoogleLogin(c *gin.Context) {
 	}
 
 	response.OK(c, "Connexion Google réussie", result)
+}
+
+// LinkGoogleAccount attaches a Google account to the authenticated Flex
+// account, for users who already have a Flex account (possibly phone-only)
+// and want to sign in with Google without a password.
+func (h *AuthHandler) LinkGoogleAccount(c *gin.Context) {
+	userID, _ := middleware.GetUserID(c)
+
+	var input googleLoginInput
+	if err := c.ShouldBindJSON(&input); err != nil {
+		response.BadRequest(c, "Jeton Google requis")
+		return
+	}
+
+	user, err := h.authService.LinkGoogleAccount(c.Request.Context(), userID, input.IDToken)
+	if err != nil {
+		switch {
+		case errors.Is(err, services.ErrGoogleNotConfigured):
+			response.Error(c, http.StatusServiceUnavailable, "GOOGLE_NOT_CONFIGURED",
+				"La connexion Google n'est pas encore configurée sur ce serveur.")
+		case errors.Is(err, services.ErrGoogleTokenInvalid):
+			response.Error(c, http.StatusUnauthorized, "GOOGLE_TOKEN_INVALID",
+				"La connexion Google a expiré ou n'est pas valide. Réessayez.")
+		case errors.Is(err, services.ErrGoogleEmailUnverified):
+			response.Error(c, http.StatusForbidden, "GOOGLE_EMAIL_UNVERIFIED",
+				"Votre adresse e-mail Google doit être vérifiée.")
+		case errors.Is(err, services.ErrGoogleAlreadyLinked):
+			response.Error(c, http.StatusConflict, "GOOGLE_ALREADY_LINKED", err.Error())
+		case errors.Is(err, services.ErrGoogleAccountConflict):
+			response.Error(c, http.StatusConflict, "GOOGLE_ACCOUNT_CONFLICT", err.Error())
+		case errors.Is(err, services.ErrGoogleEmailConflict):
+			response.Error(c, http.StatusConflict, "GOOGLE_EMAIL_CONFLICT", err.Error())
+		case errors.Is(err, repository.ErrUserNotFound):
+			response.NotFound(c, "Utilisateur non trouvé")
+		default:
+			response.InternalError(c, "Association Google impossible")
+		}
+		return
+	}
+
+	response.OK(c, "Compte Google associé", user)
 }
 
 func (h *AuthHandler) RefreshToken(c *gin.Context) {

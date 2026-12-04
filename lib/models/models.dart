@@ -14,6 +14,7 @@ class FlexUser {
   final String? photoUrl;
   final UserRole role;
   final bool isVerified;
+  final bool googleLinked;
   final DateTime createdAt;
   final List<String> favorites; // New field
   final IdentityVerificationStatus verificationStatus; // New field
@@ -29,6 +30,7 @@ class FlexUser {
     this.photoUrl,
     required this.role,
     this.isVerified = false,
+    this.googleLinked = false,
     required this.createdAt,
     this.favorites = const [], // Initialize with an empty list
     this.verificationStatus = IdentityVerificationStatus.none, // Initialize
@@ -62,6 +64,7 @@ class FlexUser {
         orElse: () => UserRole.voyageur,
       ),
       isVerified: map['isVerified'] ?? false,
+      googleLinked: map['googleLinked'] ?? false,
       createdAt: DateTime.tryParse(map['createdAt'] ?? '') ?? DateTime.now(),
       favorites: List<String>.from(map['favorites'] ?? []), // Handle favorites
       verificationStatus: IdentityVerificationStatus.values.firstWhere(
@@ -82,6 +85,7 @@ class FlexUser {
     'photoUrl': photoUrl,
     'role': role.name,
     'isVerified': isVerified,
+    'googleLinked': googleLinked,
     'createdAt': createdAt.toIso8601String(),
     'favorites': favorites, // Add favorites to map
     'verificationStatus': verificationStatus.name,

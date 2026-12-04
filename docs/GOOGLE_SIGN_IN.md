@@ -79,12 +79,29 @@ go run ./cmd/migrate up
 
 Le backend vérifie localement la signature RS256 de l'ID token avec les clés
 publiées par Google (JWKS mis en cache), puis vérifie l'émetteur, l'audience,
-l'expiration et le caractère vérifié de l'e-mail. Les comptes existants sont
-retrouvés par e-mail (comparaison insensible à la casse) ; un premier login crée
-un compte sans mot de passe, dont le numéro de téléphone peut être complété
-depuis le profil.
+l'expiration et le caractère vérifié de l'e-mail.
 
-## 4. Lancer l'application
+## 4. Comptes existants et nouveaux comptes
+
+Trois cas sont couverts automatiquement :
+
+1. **Compte Google déjà associé** : le backend retrouve l'utilisateur via le
+   `sub` Google (colonne `google_sub`) et ouvre sa session Flex.
+2. **Compte Flex avec le même e-mail** : Google a vérifié cet e-mail, le compte
+   est donc associé automatiquement au premier login Google. L'utilisateur
+   peut ensuite se connecter sans mot de passe.
+3. **Aucun compte Flex** : un compte sans mot de passe est créé avec le rôle
+   `voyageur` ; le téléphone peut être complété plus tard depuis le profil.
+
+Un utilisateur dont le compte Flex utilise un **autre e-mail** (ou un numéro de
+téléphone uniquement) peut associer Google depuis **Profil → Associer mon compte
+Google** (`POST /api/v1/auth/google/link`, authentifié). Une fois associé, il
+peut se connecter avec Google sans mot de passe.
+
+La migration `009_google_linking` ajoute la colonne `google_sub` et son index
+unique ; elle s'applique automatiquement au déploiement (`./migrate up`).
+
+## 5. Lancer l'application
 
 ```sh
 flutter run ^
@@ -95,7 +112,7 @@ flutter run ^
 L'identifiant `GOOGLE_WEB_CLIENT_ID` est public : il peut être passé dans la
 configuration CI/CD. Ne jamais committer de secret OAuth dans le dépôt.
 
-## 5. Dépannage
+## 6. Dépannage
 
 | Symptôme | Cause probable |
 | --- | --- |
@@ -103,6 +120,8 @@ configuration CI/CD. Ne jamais committer de secret OAuth dans le dépôt.
 | `Google n'a pas fourni de jeton` | `serverClientId` manquant ou client Android mal configuré. |
 | `GOOGLE_TOKEN_INVALID` (401) | `GOOGLE_CLIENT_ID` backend différent de `GOOGLE_WEB_CLIENT_ID`. |
 | `GOOGLE_NOT_CONFIGURED` (503) | `GOOGLE_CLIENT_ID` vide côté backend. |
+| `GOOGLE_ACCOUNT_CONFLICT` (409) | Ce compte Google est déjà associé à un autre compte Flex. |
+| `GOOGLE_ALREADY_LINKED` (409) | Le compte Flex a déjà un autre compte Google associé. |
 | `404 page not found` sur `/auth/google` | Le backend déployé ne contient pas encore le code Google : redéployer le dernier commit (changer une variable d'environnement ne reconstruit pas l'image). |
 | Le sélecteur ne s'ouvre pas | Tester sur un appareil/émulateur avec les Google Play Services. |
 

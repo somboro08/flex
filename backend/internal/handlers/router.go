@@ -164,6 +164,7 @@ func SetupRouter(h *Handlers, cfg *config.Config, db *gorm.DB, rdb *redis.Client
 			protected.POST("/auth/logout", h.Auth.Logout)
 			protected.POST("/auth/logout/all", h.Auth.LogoutAll)
 			protected.PUT("/auth/password", h.Auth.ChangePassword)
+			protected.POST("/auth/google/link", h.Auth.LinkGoogleAccount)
 
 			// Listings
 			protected.POST("/listings", h.Listing.Create)

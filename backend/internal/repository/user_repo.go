@@ -68,6 +68,20 @@ func (r *UserRepository) FindByEmail(ctx context.Context, email string) (*models
 	return &user, nil
 }
 
+func (r *UserRepository) FindByGoogleSub(ctx context.Context, sub string) (*models.User, error) {
+	var user models.User
+	err := r.db.WithContext(ctx).
+		Where("google_sub = ? AND deleted_at IS NULL", sub).
+		First(&user).Error
+	if err != nil {
+		if errors.Is(err, gorm.ErrRecordNotFound) {
+			return nil, ErrUserNotFound
+		}
+		return nil, err
+	}
+	return &user, nil
+}
+
 func (r *UserRepository) Update(ctx context.Context, user *models.User) error {
 	return r.db.WithContext(ctx).Save(user).Error
 }
