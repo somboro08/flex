@@ -21,7 +21,7 @@ class GoogleConfig {
   static const String webClientId = String.fromEnvironment(
     'GOOGLE_WEB_CLIENT_ID',
     defaultValue:
-        '585746809875-al66aupseloirdr8u3pa1ftds9nqfcv1.apps.googleusercontent.com',
+        '585746809875-v7v5vsp0indvb3eela4c2b0vd1f53n4p.apps.googleusercontent.com',
   );
 
   static const String iosClientId = String.fromEnvironment(

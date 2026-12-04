@@ -27,6 +27,10 @@ Dans **Google Cloud Console → APIs & Services → Credentials** :
    - Ne pas confondre avec un client « Android » : un client Android ne peut
      pas servir de `serverClientId` et ne produit pas d'ID token exploitable
      par le backend.
+   - L'identifiant du client **Android** (celui affiché dans la console) n'est
+     utilisé nulle part dans le code : Google le retrouve automatiquement via
+     le package + SHA-1. Seul l'identifiant du client **Web** est renseigné
+     dans `GOOGLE_CLIENT_ID` et `GOOGLE_WEB_CLIENT_ID`.
 4. (iOS uniquement) Créer un client **iOS** et renseigner
    `GOOGLE_IOS_CLIENT_ID`.
 
