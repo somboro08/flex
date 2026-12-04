@@ -19,10 +19,19 @@ Dans **Google Cloud Console → APIs & Services → Credentials** :
      token. Son identifiant va dans :
      - `GOOGLE_CLIENT_ID` côté backend ;
      - `GOOGLE_WEB_CLIENT_ID` côté Flutter.
+   - **URLs de redirection : aucune n'est nécessaire** pour le flux natif.
+     Google peut demander ce champ, mais il ne sert qu'aux flux web
+     (`signInWithOAuth`). Laisser vide. Si la console refuse d'enregistrer,
+     mettre `http://localhost` : cette URL ne sera jamais appelée par
+     l'application Android.
+   - Ne pas confondre avec un client « Android » : un client Android ne peut
+     pas servir de `serverClientId` et ne produit pas d'ID token exploitable
+     par le backend.
 4. (iOS uniquement) Créer un client **iOS** et renseigner
    `GOOGLE_IOS_CLIENT_ID`.
 
-> Le client Android peut rester sans secret : le plugin utilise
+> Le client Android et le client Web doivent être dans le **même projet**
+> Google Cloud. Le client Android peut rester sans secret : le plugin utilise
 > automatiquement le package et le SHA-1 pour authentifier l'application.
 
 ## 2. Empreintes SHA-1
@@ -90,6 +99,7 @@ configuration CI/CD. Ne jamais committer de secret OAuth dans le dépôt.
 | `Google n'a pas fourni de jeton` | `serverClientId` manquant ou client Android mal configuré. |
 | `GOOGLE_TOKEN_INVALID` (401) | `GOOGLE_CLIENT_ID` backend différent de `GOOGLE_WEB_CLIENT_ID`. |
 | `GOOGLE_NOT_CONFIGURED` (503) | `GOOGLE_CLIENT_ID` vide côté backend. |
+| `404 page not found` sur `/auth/google` | Le backend déployé ne contient pas encore le code Google : redéployer le dernier commit (changer une variable d'environnement ne reconstruit pas l'image). |
 | Le sélecteur ne s'ouvre pas | Tester sur un appareil/émulateur avec les Google Play Services. |
 
 > `com.example.flex` est un identifiant de démonstration. Pour une publication
