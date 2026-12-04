@@ -94,7 +94,7 @@ jobs:
         env:
           # Public OAuth client id (safe to embed). Override it with a GitHub
           # repository variable when pointing the app at another Google project.
-          GOOGLE_WEB_CLIENT_ID: ${{ vars.GOOGLE_WEB_CLIENT_ID || '272797549782-asb4ov7vib75dhi09uukr8riod1bk9c4.apps.googleusercontent.com' }}
+          GOOGLE_WEB_CLIENT_ID: ${{ vars.GOOGLE_WEB_CLIENT_ID || '585746809875-al66aupseloirdr8u3pa1ftds9nqfcv1.apps.googleusercontent.com' }}
         run: |
           if [ -z "$GOOGLE_WEB_CLIENT_ID" ]; then
             echo "::warning::GOOGLE_WEB_CLIENT_ID is not set. The Google button will stay disabled in this APK."
