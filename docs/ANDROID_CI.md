@@ -60,6 +60,11 @@ l'empreinte **change à chaque build**. Google Sign-In refuse alors l'APK
    | `KEY_ALIAS` | `flex` |
    | `KEY_PASSWORD` | mot de passe de la clé |
 
+   > **Keystore PKCS12** : `keytool` crée par défaut un keystore PKCS12 et
+   > ignore un `-keypass` différent du `-storepass`. Utiliser donc **la même
+   > valeur** pour `KEYSTORE_PASSWORD` et `KEY_PASSWORD`. Sinon Gradle échoue
+   > avec `Given final block not properly padded`.
+
    Encodage base64 sous PowerShell :
 
    ```powershell
