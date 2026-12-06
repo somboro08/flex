@@ -59,6 +59,10 @@ class AuthService extends ChangeNotifier {
 
   final _api = ApiClient();
 
+  /// Optional cleanup run by [signOut] while the JWT is still valid. The push
+  /// service uses it to unregister the device token.
+  Future<void> Function()? beforeSignOut;
+
   /// Single native Google client. Reusing it lets the plugin keep a coherent
   /// account state; [forceAccountPicker] resets it before a retry.
   GoogleSignIn? _googleSignIn;
@@ -538,6 +542,13 @@ class AuthService extends ChangeNotifier {
     } catch (e) {
       debugPrint('Logout error on backend: $e');
     } finally {
+      // Release push tokens before the access token is cleared.
+      try {
+        await beforeSignOut?.call();
+      } catch (e) {
+        debugPrint('Sign-out cleanup ignored: $e');
+      }
+
       // Clear the native Google session too, so the next login can pick a
       // different account instead of silently reusing the previous one.
       try {

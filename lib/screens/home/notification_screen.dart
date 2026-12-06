@@ -3,6 +3,8 @@ import 'package:go_router/go_router.dart';
 import '../../theme/flex_theme.dart';
 import '../../repositories/notification_repository.dart';
 import '../../core/auth/auth_gate.dart';
+import '../../core/notifications/notification_routes.dart';
+import '../../services/notification_center.dart';
 import '../../shared/widgets/auth_required_view.dart';
 
 class NotificationScreen extends StatefulWidget {
@@ -36,6 +38,7 @@ class _NotificationScreenState extends State<NotificationScreen> {
     try {
       final list = await _notifRepo.getMyNotifications();
       if (mounted) setState(() { _notifications = list; _isLoading = false; });
+      NotificationCenter.instance.refresh();
     } catch (e) {
       debugPrint('Notif error: $e');
       if (mounted) setState(() => _isLoading = false);
@@ -44,7 +47,34 @@ class _NotificationScreenState extends State<NotificationScreen> {
 
   Future<void> _markAllRead() async {
     await _notifRepo.markAllRead();
-    _load();
+    if (mounted) {
+      setState(() {
+        _notifications = _notifications.map((n) => n.asRead()).toList();
+      });
+    }
+    NotificationCenter.instance.refresh();
+  }
+
+  Future<void> _openNotification(AppNotification notification) async {
+    if (!notification.isRead) {
+      await _notifRepo.markRead(notification.id);
+      NotificationCenter.instance.decrement();
+      if (mounted) {
+        setState(() {
+          _notifications = _notifications
+              .map((n) => n.id == notification.id ? n.asRead() : n)
+              .toList();
+        });
+      }
+    }
+
+    final route = NotificationRoutes.routeFor(
+      notification.type,
+      notification.refId,
+    );
+    if (route != null && mounted) {
+      context.push(route);
+    }
   }
 
   @override
@@ -97,12 +127,7 @@ class _NotificationScreenState extends State<NotificationScreen> {
                       return _NotifCard(
                         notif: n,
                         isDark: isDark,
-                        onTap: () async {
-                          if (!n.isRead) {
-                            await _notifRepo.markRead(n.id);
-                            _load();
-                          }
-                        },
+                        onTap: () => _openNotification(n),
                       );
                     },
                   ),

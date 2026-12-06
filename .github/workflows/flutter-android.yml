@@ -104,6 +104,20 @@ jobs:
           echo "Google Web client id used by this APK: $GOOGLE_WEB_CLIENT_ID"
           echo "GOOGLE_WEB_CLIENT_ID=$GOOGLE_WEB_CLIENT_ID" >> "$GITHUB_ENV"
 
+      - name: Configure Firebase push (optional)
+        shell: bash
+        env:
+          GOOGLE_SERVICES_JSON: ${{ secrets.GOOGLE_SERVICES_JSON }}
+        run: |
+          if [ -n "$GOOGLE_SERVICES_JSON" ]; then
+            printf '%s' "$GOOGLE_SERVICES_JSON" > android/app/google-services.json
+            echo "FCM_ENABLED=true" >> "$GITHUB_ENV"
+            echo "Firebase configured: push notifications enabled."
+          else
+            echo "FCM_ENABLED=false" >> "$GITHUB_ENV"
+            echo "::warning::GOOGLE_SERVICES_JSON is not set. Push notifications are disabled; in-app notifications still work."
+          fi
+
       - name: Configure release signing
         env:
           KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
@@ -131,7 +145,8 @@ jobs:
           flutter build apk --release \
             --dart-define=API_BASE_URL="$API_BASE_URL" \
             --dart-define=GOOGLE_WEB_CLIENT_ID="$GOOGLE_WEB_CLIENT_ID" \
-            --dart-define=BUILD_SHA="$GITHUB_SHA" 2>&1 | tee build-apk.log
+            --dart-define=BUILD_SHA="$GITHUB_SHA" \
+            --dart-define=FCM_ENABLED="${FCM_ENABLED:-false}" 2>&1 | tee build-apk.log
 
       - name: Verify APK signature
         shell: bash

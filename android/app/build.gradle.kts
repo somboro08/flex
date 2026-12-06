@@ -8,6 +8,13 @@ plugins {
     id("dev.flutter.flutter-gradle-plugin")
 }
 
+// Firebase is optional. The Google Services plugin is applied only when the
+// git-ignored google-services.json exists (CI writes it from a secret). Builds
+// without it still compile; push is then a no-op at runtime.
+if (file("google-services.json").exists()) {
+    apply(plugin = "com.google.gms.google-services")
+}
+
 // Release signing is read from android/key.properties (git-ignored). The CI
 // workflow recreates this file from GitHub secrets so every APK shares the
 // same certificate and its SHA-1 can be registered once in Google Cloud.
@@ -34,7 +41,8 @@ android {
 
     defaultConfig {
         applicationId = "com.example.flex"
-        minSdk = flutter.minSdkVersion
+        // Firebase Messaging requires API 23 or newer.
+        minSdk = maxOf(flutter.minSdkVersion, 23)
         targetSdk = flutter.targetSdkVersion
         versionCode = flutter.versionCode
         versionName = flutter.versionName

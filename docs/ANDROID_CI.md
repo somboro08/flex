@@ -99,6 +99,20 @@ l'empreinte **change à chaque build**. Google Sign-In refuse alors l'APK
 Sans ces secrets, le workflow continue de fonctionner mais signe avec la clé
 debug du runner et affiche un avertissement.
 
+## Notifications push (optionnel)
+
+Le workflow accepte un secret supplémentaire, `GOOGLE_SERVICES_JSON`, contenant
+le fichier `google-services.json` de Firebase. S'il est présent :
+
+- le fichier est écrit dans `android/app/google-services.json` (git-ignoré) ;
+- le plugin Google Services est appliqué au build ;
+- l'APK est compilé avec `--dart-define=FCM_ENABLED=true`.
+
+S'il est absent, l'APK se compile normalement et le push est simplement
+désactivé ; les notifications in-app restent disponibles. La procédure complète
+(Firebase, compte de service Render, tests) est décrite dans
+[PUSH_NOTIFICATIONS.md](PUSH_NOTIFICATIONS.md).
+
 ## Récupérer l'APK
 
 Après un push sur `main` ou sur la branche de configuration, ou après une exécution manuelle :

@@ -3,7 +3,9 @@ package handlers
 import (
 	"github.com/gin-gonic/gin"
 	"github.com/google/uuid"
+	"github.com/somboro08/flex-api/internal/models"
 	"github.com/somboro08/flex-api/internal/repository"
+	"github.com/somboro08/flex-api/internal/services"
 	"github.com/somboro08/flex-api/pkg/response"
 )
 
@@ -12,19 +14,22 @@ type AdminHandler struct {
 	listingRepo *repository.ListingRepository
 	bookingRepo *repository.BookingRepository
 	auditRepo   *repository.AuditRepository
+	notifier    *services.Notifier
 }
 
 func NewAdminHandler(
 	userRepo *repository.UserRepository,
 	listingRepo *repository.ListingRepository,
 	bookingRepo *repository.BookingRepository,
-	auditRepo   *repository.AuditRepository,
+	auditRepo *repository.AuditRepository,
+	notifier *services.Notifier,
 ) *AdminHandler {
 	return &AdminHandler{
 		userRepo:    userRepo,
 		listingRepo: listingRepo,
 		bookingRepo: bookingRepo,
 		auditRepo:   auditRepo,
+		notifier:    notifier,
 	}
 }
 
@@ -42,9 +47,30 @@ func (h *AdminHandler) Stats(c *gin.Context) {
 
 // ApproveListing approuve ou certifie un logement suite à l'audit d'un agent terrain
 func (h *AdminHandler) ApproveListing(c *gin.Context) {
-	id := c.Param("id")
+	listingID, err := uuid.Parse(c.Param("id"))
+	if err != nil {
+		response.BadRequest(c, "ID du logement invalide")
+		return
+	}
+
+	listing, err := h.listingRepo.FindByID(c.Request.Context(), listingID)
+	if err != nil {
+		response.NotFound(c, "Logement non trouvé")
+		return
+	}
+
+	if err := h.listingRepo.UpdateCertification(c.Request.Context(), listingID, models.CertCertified); err != nil {
+		response.InternalError(c, "Erreur lors de la certification du logement")
+		return
+	}
+
+	ref := listingID.String()
+	h.notifier.Notify(c.Request.Context(), listing.HoteID, models.NotifCertified,
+		"Logement certifié",
+		"Votre logement « "+listing.Titre+" » est maintenant certifié Flex.", &ref)
+
 	response.OK(c, "Logement certifié par l'administration", gin.H{
-		"listing_id":    id,
+		"listing_id":    listingID,
 		"certification": "certified",
 	})
 }

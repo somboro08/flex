@@ -9,15 +9,16 @@ import (
 )
 
 type Config struct {
-	Server   ServerConfig
-	Database DatabaseConfig
-	Redis    RedisConfig
-	JWT      JWTConfig
-	Email    EmailConfig
-	SMS      SMSConfig
-	Google   GoogleConfig
-	Upload   UploadConfig
-	RateLimit RateLimitConfig
+	Server     ServerConfig
+	Database   DatabaseConfig
+	Redis      RedisConfig
+	JWT        JWTConfig
+	Email      EmailConfig
+	SMS        SMSConfig
+	Google     GoogleConfig
+	Firebase   FirebaseConfig
+	Upload     UploadConfig
+	RateLimit  RateLimitConfig
 	CORS       CORSConfig
 	Momo       MomoConfig
 	Cloudinary CloudinaryConfig
@@ -44,19 +45,19 @@ type RedisConfig struct {
 }
 
 type JWTConfig struct {
-	AccessSecret   string
-	RefreshSecret  string
-	AccessExpiry   time.Duration
-	RefreshExpiry  time.Duration
-	Issuer         string
+	AccessSecret  string
+	RefreshSecret string
+	AccessExpiry  time.Duration
+	RefreshExpiry time.Duration
+	Issuer        string
 }
 
 type EmailConfig struct {
-	SMTPHost     string
-	SMTPPort     int
-	Username     string
-	Password     string
-	FromAddress  string
+	SMTPHost    string
+	SMTPPort    int
+	Username    string
+	Password    string
+	FromAddress string
 }
 
 type SMSConfig struct {
@@ -67,6 +68,13 @@ type SMSConfig struct {
 
 type GoogleConfig struct {
 	ClientID string
+}
+
+// FirebaseConfig holds the service-account JSON used for FCM HTTP v1 push.
+// It can be either the JSON content or a path to the JSON file. When empty,
+// push notifications are disabled and the API still works normally.
+type FirebaseConfig struct {
+	CredentialsJSON string
 }
 
 type UploadConfig struct {
@@ -139,6 +147,9 @@ func Load() (*Config, error) {
 		},
 		Google: GoogleConfig{
 			ClientID: v.GetString("GOOGLE_CLIENT_ID"),
+		},
+		Firebase: FirebaseConfig{
+			CredentialsJSON: v.GetString("FIREBASE_CREDENTIALS_JSON"),
 		},
 		Upload: UploadConfig{
 			Dir: v.GetString("UPLOAD_DIR"),

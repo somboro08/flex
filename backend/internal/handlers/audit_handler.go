@@ -6,16 +6,26 @@ import (
 	"github.com/somboro08/flex-api/internal/middleware"
 	"github.com/somboro08/flex-api/internal/models"
 	"github.com/somboro08/flex-api/internal/repository"
+	"github.com/somboro08/flex-api/internal/services"
 	"github.com/somboro08/flex-api/pkg/response"
 )
 
 type AuditHandler struct {
 	auditRepo   *repository.AuditRepository
 	listingRepo *repository.ListingRepository
+	notifier    *services.Notifier
 }
 
-func NewAuditHandler(auditRepo *repository.AuditRepository, listingRepo *repository.ListingRepository) *AuditHandler {
-	return &AuditHandler{auditRepo: auditRepo, listingRepo: listingRepo}
+func NewAuditHandler(
+	auditRepo *repository.AuditRepository,
+	listingRepo *repository.ListingRepository,
+	notifier *services.Notifier,
+) *AuditHandler {
+	return &AuditHandler{
+		auditRepo:   auditRepo,
+		listingRepo: listingRepo,
+		notifier:    notifier,
+	}
 }
 
 type createAuditInput struct {
@@ -45,7 +55,7 @@ func (h *AuditHandler) Create(c *gin.Context) {
 		return
 	}
 
-	_, err = h.listingRepo.FindByID(c.Request.Context(), listingID)
+	listing, err := h.listingRepo.FindByID(c.Request.Context(), listingID)
 	if err != nil {
 		response.NotFound(c, "Logement non trouvé")
 		return
@@ -69,6 +79,19 @@ func (h *AuditHandler) Create(c *gin.Context) {
 	if err := h.auditRepo.Create(c.Request.Context(), audit); err != nil {
 		response.InternalError(c, "Erreur lors de la création de l'audit")
 		return
+	}
+
+	// The audit automatically updates the listing certification. Tell the
+	// owner so the result is visible in-app and through push.
+	ref := listingID.String()
+	if audit.Result == models.CertCertified {
+		h.notifier.Notify(c.Request.Context(), listing.HoteID, models.NotifCertified,
+			"Logement certifié",
+			"Votre logement « "+listing.Titre+" » est maintenant certifié Flex.", &ref)
+	} else {
+		h.notifier.Notify(c.Request.Context(), listing.HoteID, models.NotifSystem,
+			"Audit terminé",
+			"Votre logement « "+listing.Titre+" » n'a pas obtenu la certification.", &ref)
 	}
 
 	response.Created(c, "Audit créé avec succès", audit)

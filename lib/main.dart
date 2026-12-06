@@ -6,10 +6,12 @@ import 'package:intl/date_symbol_data_local.dart';
 import 'theme/flex_theme.dart';
 import 'theme/theme_provider.dart';
 import 'services/auth_service.dart';
+import 'services/push_notification_service.dart';
 import 'core/router/app_router.dart';
 
 void main() async {
   WidgetsFlutterBinding.ensureInitialized();
+  PushNotificationService.registerBackgroundHandler();
   await initializeDateFormatting('fr', null);
 
   final authService = AuthService();
@@ -36,6 +38,62 @@ class FlexApp extends StatefulWidget {
 
 class _FlexAppState extends State<FlexApp> {
   late final GoRouter _router = createAppRouter(AuthService());
+  final _messengerKey = GlobalKey<ScaffoldMessengerState>();
+  bool _wasLoggedIn = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _wasLoggedIn = widget.authService.isLoggedIn;
+    widget.authService.addListener(_onAuthChanged);
+    WidgetsBinding.instance.addPostFrameCallback((_) => _initPush());
+  }
+
+  Future<void> _initPush() async {
+    await PushNotificationService.instance.initialize(
+      onOpen: (route) => _router.push(route),
+      onForegroundMessage: (title, body) {
+        _messengerKey.currentState?.showSnackBar(
+          SnackBar(
+            behavior: SnackBarBehavior.floating,
+            duration: const Duration(seconds: 5),
+            content: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  title,
+                  style: const TextStyle(fontWeight: FontWeight.w600),
+                ),
+                if (body.isNotEmpty) Text(body),
+              ],
+            ),
+            action: SnackBarAction(
+              label: 'Voir',
+              onPressed: () => _router.push('/notifications'),
+            ),
+          ),
+        );
+      },
+    );
+    if (widget.authService.isLoggedIn) {
+      await PushNotificationService.instance.syncToken();
+    }
+  }
+
+  void _onAuthChanged() {
+    final loggedIn = widget.authService.isLoggedIn;
+    if (loggedIn && !_wasLoggedIn) {
+      PushNotificationService.instance.syncToken();
+    }
+    _wasLoggedIn = loggedIn;
+  }
+
+  @override
+  void dispose() {
+    widget.authService.removeListener(_onAuthChanged);
+    super.dispose();
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -44,6 +102,7 @@ class _FlexAppState extends State<FlexApp> {
     return MaterialApp.router(
       title: 'Flex',
       debugShowCheckedModeBanner: false,
+      scaffoldMessengerKey: _messengerKey,
       theme: flexLightTheme(),
       darkTheme: flexDarkTheme(),
       themeMode: themeProvider.themeMode,

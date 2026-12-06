@@ -8,6 +8,7 @@ import '../../models/models.dart';
 import '../../services/storage_service.dart';
 import '../../services/auth_service.dart';
 import '../../services/cache_service.dart';
+import '../../services/notification_center.dart';
 import '../../repositories/listing_repository.dart';
 import '../../repositories/favorite_repository.dart';
 import '../../widgets/listing_card.dart';
@@ -45,6 +46,16 @@ class _HomeScreenState extends State<HomeScreen> {
     super.initState();
     _refresh();
     _cyclePlaceholder();
+    AuthService().addListener(_onAuthChanged);
+    _onAuthChanged();
+  }
+
+  void _onAuthChanged() {
+    if (AuthService().isLoggedIn) {
+      NotificationCenter.instance.start();
+    } else {
+      NotificationCenter.instance.stop();
+    }
   }
 
   void _cyclePlaceholder() async {
@@ -317,10 +328,28 @@ class _HomeScreenState extends State<HomeScreen> {
                   onPressed: () => context.push('/map'),
                   icon: const Icon(Icons.map_outlined, color: FlexColors.neutral500, size: 20),
                 ),
-                IconButton(
-                  tooltip: 'Notifications',
-                  onPressed: () => context.push('/notifications'),
-                  icon: const Icon(Icons.notifications_outlined, color: FlexColors.neutral500, size: 20),
+                AnimatedBuilder(
+                  animation: NotificationCenter.instance,
+                  builder: (context, _) {
+                    final unread = NotificationCenter.instance.unreadCount;
+                    return IconButton(
+                      tooltip: 'Notifications',
+                      onPressed: () async {
+                        await context.push('/notifications');
+                        NotificationCenter.instance.refresh();
+                      },
+                      icon: Badge(
+                        isLabelVisible: unread > 0,
+                        backgroundColor: FlexColors.error,
+                        label: Text(unread > 99 ? '99+' : '$unread'),
+                        child: const Icon(
+                          Icons.notifications_outlined,
+                          color: FlexColors.neutral500,
+                          size: 20,
+                        ),
+                      ),
+                    );
+                  },
                 ),
                 Padding(
                   padding: const EdgeInsets.only(right: 8),
@@ -620,6 +649,7 @@ class _HomeScreenState extends State<HomeScreen> {
 
   @override
   void dispose() {
+    AuthService().removeListener(_onAuthChanged);
     _searchController.dispose();
     super.dispose();
   }

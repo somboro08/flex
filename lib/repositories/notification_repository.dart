@@ -28,7 +28,21 @@ class AppNotification {
       body: json['body'] ?? '',
       isRead: json['isRead'] ?? json['is_read'] ?? false,
       refId: json['refId'] ?? json['ref_id'],
-      createdAt: DateTime.tryParse(json['createdAt'] ?? json['created_at'] ?? '') ?? DateTime.now(),
+      createdAt:
+          DateTime.tryParse(json['createdAt'] ?? json['created_at'] ?? '') ??
+              DateTime.now(),
+    );
+  }
+
+  AppNotification asRead() {
+    return AppNotification(
+      id: id,
+      type: type,
+      title: title,
+      body: body,
+      isRead: true,
+      refId: refId,
+      createdAt: createdAt,
     );
   }
 }
@@ -42,7 +56,10 @@ class NotificationRepository {
       if (response.statusCode == 200) {
         final data = response.data['data'];
         if (data is List) {
-          return data.map((item) => AppNotification.fromMap(item as Map<String, dynamic>)).toList();
+          return data
+              .map((item) =>
+                  AppNotification.fromMap(item as Map<String, dynamic>))
+              .toList();
         }
       }
       return [];
@@ -68,6 +85,57 @@ class NotificationRepository {
       return response.statusCode == 200;
     } catch (e) {
       debugPrint('Error marking all read: $e');
+      return false;
+    }
+  }
+
+  /// Number of unread notifications, used by the home bell badge.
+  ///
+  /// Returns `null` when the count cannot be fetched so the caller can keep
+  /// the last known value instead of clearing the badge on a network error.
+  Future<int?> getUnreadCount() async {
+    try {
+      final response = await _api.dio.get('/notifications/unread-count');
+      if (response.statusCode == 200) {
+        final data = response.data['data'];
+        if (data is Map && data['count'] is num) {
+          return (data['count'] as num).toInt();
+        }
+      }
+      return null;
+    } catch (e) {
+      debugPrint('Error fetching unread count: $e');
+      return null;
+    }
+  }
+
+  /// Stores the FCM token of this device so the backend can push to it.
+  Future<bool> registerDeviceToken(
+    String token, {
+    String platform = 'android',
+  }) async {
+    try {
+      final response = await _api.dio.post(
+        '/notifications/device-token',
+        data: {'token': token, 'platform': platform},
+      );
+      return response.statusCode == 200 || response.statusCode == 201;
+    } catch (e) {
+      debugPrint('Error registering device token: $e');
+      return false;
+    }
+  }
+
+  /// Removes the FCM token, e.g. on sign out or when permission is revoked.
+  Future<bool> unregisterDeviceToken(String token) async {
+    try {
+      final response = await _api.dio.delete(
+        '/notifications/device-token',
+        data: {'token': token},
+      );
+      return response.statusCode == 200;
+    } catch (e) {
+      debugPrint('Error unregistering device token: $e');
       return false;
     }
   }

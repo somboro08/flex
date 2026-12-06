@@ -41,6 +41,7 @@ func NewHandlers(db *gorm.DB, redis *redis.Client, cfg *config.Config) *Handlers
 	messageRepo := repository.NewMessageRepository(db)
 	reviewRepo := repository.NewReviewRepository(db)
 	notifRepo := repository.NewNotificationRepository(db)
+	deviceTokenRepo := repository.NewDeviceTokenRepository(db)
 	paymentRepo := repository.NewPaymentRepository(db)
 	rentalRepo := repository.NewRentalRepository(db)
 
@@ -54,7 +55,8 @@ func NewHandlers(db *gorm.DB, redis *redis.Client, cfg *config.Config) *Handlers
 	emailSvc := services.NewEmailService(cfg.Email)
 	smsSvc := services.NewSMSService(cfg.SMS)
 	authService := services.NewAuthService(userRepo, sessionRepo, otpRepo, jwtManager, cfg, v, emailSvc, smsSvc)
-	notifier := services.NewNotifier(notifRepo)
+	pushService := services.NewPushService(cfg.Firebase.CredentialsJSON)
+	notifier := services.NewNotifier(notifRepo, deviceTokenRepo, pushService)
 
 	// Handlers
 	authHandler := NewAuthHandler(authService, userRepo, listingRepo)
@@ -62,15 +64,15 @@ func NewHandlers(db *gorm.DB, redis *redis.Client, cfg *config.Config) *Handlers
 	listingHandler := NewListingHandler(listingRepo)
 	bookingHandler := NewBookingHandler(bookingRepo, listingRepo, notifier)
 	visitHandler := NewVisitHandler(visitRepo, listingRepo, notifier)
-	auditHandler := NewAuditHandler(auditRepo, listingRepo)
+	auditHandler := NewAuditHandler(auditRepo, listingRepo, notifier)
 	messageHandler := NewMessageHandler(messageRepo, userRepo, notifier)
 	reviewHandler := NewReviewHandler(reviewRepo, bookingRepo, notifier)
-	notificationHandler := NewNotificationHandler(notifRepo)
+	notificationHandler := NewNotificationHandler(notifRepo, deviceTokenRepo)
 	paymentHandler := NewPaymentHandler(paymentRepo, bookingRepo, notifier)
 	rentalHandler := NewRentalHandler(rentalRepo, listingRepo, userRepo, notifier)
 	uploadHandler := NewUploadHandler("./uploads", cfg.Cloudinary)
 	wsHandler := NewWSHandler()
-	adminHandler := NewAdminHandler(userRepo, listingRepo, bookingRepo, auditRepo)
+	adminHandler := NewAdminHandler(userRepo, listingRepo, bookingRepo, auditRepo, notifier)
 
 	return &Handlers{
 		Auth:         authHandler,
@@ -212,6 +214,8 @@ func SetupRouter(h *Handlers, cfg *config.Config, db *gorm.DB, rdb *redis.Client
 			protected.GET("/notifications/unread-count", h.Notification.UnreadCount)
 			protected.PUT("/notifications/:id/read", h.Notification.MarkRead)
 			protected.PUT("/notifications/read-all", h.Notification.MarkAllRead)
+			protected.POST("/notifications/device-token", h.Notification.RegisterDeviceToken)
+			protected.DELETE("/notifications/device-token", h.Notification.UnregisterDeviceToken)
 
 			// Agent routes
 			agent := protected.Group("")
