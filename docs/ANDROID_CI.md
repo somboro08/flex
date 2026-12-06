@@ -74,7 +74,18 @@ l'empreinte **change à chaque build**. Google Sign-In refuse alors l'APK
 
 3. Enregistrer le **SHA-1 du keystore de release** dans le client OAuth
    **Android** (Google Cloud). Le workflow affiche l'empreinte utilisée dans
-   l'étape **Verify APK signature**.
+   l'étape **Verify APK signature**. Keystore actuel :
+
+   ```
+   package : com.example.flex
+   SHA-1   : E3:17:61:79:D8:79:94:5A:7E:6E:54:4D:E4:09:C0:68:B2:5C:1A:95
+   SHA-256 : 2A:A7:5D:1A:68:0A:5D:23:36:A2:8A:DC:B3:56:DC:50:51:FD:55:73:C4:F4:CD:06:EB:E7:B0:F0:D2:71:52:20
+   ```
+
+   Sans cette étape, l'APK de release installé affiche « Connexion Google
+   impossible » : Google renvoie `ApiException: 10` (`DEVELOPER_ERROR`) car le
+   couple package + SHA-1 est inconnu. Le SHA-1 de debug (`FA:42:…`) ne
+   s'applique **pas** à l'APK signé par la CI.
 
 4. Ne jamais committer `key.properties`, le `.jks` ni les mots de passe.
    Sauvegarder le keystore : sans lui, les mises à jour ne pourront plus

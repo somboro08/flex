@@ -41,6 +41,8 @@ class _GoogleSignInSheetState extends State<GoogleSignInSheet> {
   bool _isLoading = false;
   bool _succeeded = false;
   bool _cancelled = false;
+  bool _isConfigError = false;
+  int _attempts = 0;
   String? _error;
   Timer? _autoStart;
 
@@ -66,17 +68,23 @@ class _GoogleSignInSheetState extends State<GoogleSignInSheet> {
     if (_isLoading || _succeeded) return;
     _autoStart?.cancel();
 
+    // Any attempt after the first one is a retry: force the native plugin to
+    // forget the previously selected account so the chooser really reopens.
+    final isRetry = _attempts > 0;
+
     setState(() {
+      _attempts++;
       _isLoading = true;
       _error = null;
+      _isConfigError = false;
       _cancelled = false;
     });
 
     try {
       final auth = context.read<AuthService>();
       final success = widget.link
-          ? await auth.linkGoogleAccount()
-          : await auth.signInWithGoogle();
+          ? await auth.linkGoogleAccount(forceAccountPicker: isRetry)
+          : await auth.signInWithGoogle(forceAccountPicker: isRetry);
       if (!mounted) return;
 
       if (success) {
@@ -97,17 +105,17 @@ class _GoogleSignInSheetState extends State<GoogleSignInSheet> {
       });
     } catch (error) {
       if (!mounted) return;
+      final fallback = widget.link
+          ? 'Association Google impossible. Réessayez.'
+          : 'Connexion Google impossible. Réessayez.';
       setState(() {
         _isLoading = false;
         _cancelled = false;
-        _error = ApiClient.errorMessage(
-          error,
-          fallback: error is GoogleSignInUnavailable
-              ? error.message
-              : widget.link
-                  ? 'Association Google impossible. Réessayez.'
-                  : 'Connexion Google impossible. Réessayez.',
-        );
+        _error = error is GoogleSignInUnavailable
+            ? error.message
+            : ApiClient.errorMessage(error, fallback: fallback);
+        _isConfigError = error is GoogleSignInUnavailable &&
+            error.kind == GoogleAuthErrorKind.configuration;
       });
     }
   }
@@ -237,15 +245,25 @@ class _GoogleSignInSheetState extends State<GoogleSignInSheet> {
                               'Aucun compte sélectionné. Choisissez un compte Google pour continuer.',
                         ),
                       ],
+                      if (_isConfigError) ...[
+                        const SizedBox(height: 8),
+                        Text(
+                          'Cette erreur vient de la configuration Google de l\'application, pas de votre compte. Elle doit être corrigée par l\'équipe Flex.',
+                          style: FlexTextStyles.caption.copyWith(
+                            color: softColor,
+                            height: 1.4,
+                          ),
+                          textAlign: TextAlign.center,
+                        ),
+                      ],
                       const SizedBox(height: 22),
                       SizedBox(
                         width: double.infinity,
                         child: OutlinedButton(
                           onPressed: _isLoading || _succeeded ? null : _start,
                           style: OutlinedButton.styleFrom(
-                            backgroundColor: isDark
-                                ? FlexColors.neutral700
-                                : Colors.white,
+                            backgroundColor:
+                                isDark ? FlexColors.neutral700 : Colors.white,
                             foregroundColor: titleColor,
                             disabledBackgroundColor: isDark
                                 ? FlexColors.neutral700
@@ -259,22 +277,13 @@ class _GoogleSignInSheetState extends State<GoogleSignInSheet> {
                           ),
                           child: AnimatedSwitcher(
                             duration: const Duration(milliseconds: 180),
+                            // A single spinner is already displayed in the
+                            // Google badge above: keep this button text-only so
+                            // the sheet never shows two spinners at once.
                             child: _isLoading
-                                ? const Row(
+                                ? const Text(
+                                    'Connexion en cours…',
                                     key: ValueKey('loading'),
-                                    mainAxisAlignment: MainAxisAlignment.center,
-                                    children: [
-                                      SizedBox(
-                                        width: 18,
-                                        height: 18,
-                                        child: CircularProgressIndicator(
-                                          strokeWidth: 2,
-                                          color: FlexColors.primary500,
-                                        ),
-                                      ),
-                                      SizedBox(width: 10),
-                                      Text('Connexion en cours…'),
-                                    ],
                                   )
                                 : Row(
                                     key: ValueKey(retry ? 'retry' : 'idle'),
@@ -384,9 +393,7 @@ class _StatusBanner extends StatelessWidget {
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Icon(
-            isError
-                ? Icons.error_outline_rounded
-                : Icons.info_outline_rounded,
+            isError ? Icons.error_outline_rounded : Icons.info_outline_rounded,
             size: 18,
             color: color,
           ),

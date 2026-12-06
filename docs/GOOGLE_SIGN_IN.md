@@ -40,15 +40,30 @@ Dans **Google Cloud Console → APIs & Services → Credentials** :
 
 ## 2. Empreintes SHA-1
 
-Empreinte de la clé de debug présente sur cette machine :
+Un client OAuth Android n'autorise que les APK dont le **package** et le
+**SHA-1 de signature** sont enregistrés. Enregistrer **toutes** les clés qui
+installent l'application :
 
-```
-package : com.example.flex
-SHA-1   : FA:42:07:ED:20:E0:4E:47:FC:9C:1C:F9:96:7F:FB:AA:19:67:FF:0D
-SHA-256 : F2:E2:C8:7E:C9:99:2D:40:81:12:8D:A4:F9:90:FE:55:48:51:2F:5C:5C:B4:FF:FA:B0:28:B5:1E:52:63:CB:62
+| Build | SHA-1 | SHA-256 |
+| --- | --- | --- |
+| Debug local | `FA:42:07:ED:20:E0:4E:47:FC:9C:1C:F9:96:7F:FB:AA:19:67:FF:0D` | `F2:E2:C8:7E:C9:99:2D:40:81:12:8D:A4:F9:90:FE:55:48:51:2F:5C:5C:B4:FF:FA:B0:28:B5:1E:52:63:CB:62` |
+| Release CI (keystore `flex-release.jks`) | `E3:17:61:79:D8:79:94:5A:7E:6E:54:4D:E4:09:C0:68:B2:5C:1A:95` | `2A:A7:5D:1A:68:0A:5D:23:36:A2:8A:DC:B3:56:DC:50:51:FD:55:73:C4:F4:CD:06:EB:E7:B0:F0:D2:71:52:20` |
+
+> **C'est la cause n°1 de « Connexion Google impossible » sur l'APK de la CI.**
+> L'APK publié par GitHub Actions est signé avec la clé **release**
+> (`E3:17:…`). Si seul le SHA-1 de debug est enregistré dans Google Cloud,
+> Google renvoie `ApiException: 10` (`DEVELOPER_ERROR`) et le sélecteur de
+> comptes se ferme immédiatement. Ajouter `E3:17:…` au client OAuth Android
+> existant (ou créer un nouveau client avec ce SHA-1), puis **réinstaller**
+> l'APK : la configuration Google n'est pas relue à chaud.
+
+Vérifier l'empreinte d'un APK avant de l'installer :
+
+```powershell
+apksigner verify --print-certs app-release.apk
 ```
 
-Pour régénérer l'empreinte :
+Pour régénérer l'empreinte debug :
 
 ```powershell
 keytool -list -v `
@@ -56,8 +71,8 @@ keytool -list -v `
   -alias androiddebugkey -storepass android -keypass android
 ```
 
-Avant une publication, ajouter aussi le SHA-1 de la clé de **release** (et de
-Google Play App Signing si l'application est distribuée par le Play Store).
+Avant une publication, ajouter aussi le SHA-1 de Google Play App Signing si
+l'application est distribuée par le Play Store.
 
 ## 3. Configurer le backend
 
@@ -116,14 +131,21 @@ configuration CI/CD. Ne jamais committer de secret OAuth dans le dépôt.
 
 | Symptôme | Cause probable |
 | --- | --- |
-| `ApiException: 10` / `DEVELOPER_ERROR` | Package ou SHA-1 absent du client OAuth Android. |
-| `Google n'a pas fourni de jeton` | `serverClientId` manquant ou client Android mal configuré. |
-| `GOOGLE_TOKEN_INVALID` (401) | `GOOGLE_CLIENT_ID` backend différent de `GOOGLE_WEB_CLIENT_ID`. |
+| « Google refuse cette version de l'application : son empreinte SHA-1… » | `ApiException: 10` (`DEVELOPER_ERROR`). Le package ou le SHA-1 de l'APK installé n'est pas enregistré dans le client OAuth **Android**. Voir la section 2. |
+| `Google n'a pas fourni de jeton` | `serverClientId` manquant, client Android absent, ou SHA-1 non reconnu. |
+| `GOOGLE_TOKEN_INVALID` (401) | `GOOGLE_CLIENT_ID` backend différent de `GOOGLE_WEB_CLIENT_ID`. Vérifier aussi que la variable GitHub `GOOGLE_WEB_CLIENT_ID` ne contient pas l'ID du client **Android** par erreur. |
 | `GOOGLE_NOT_CONFIGURED` (503) | `GOOGLE_CLIENT_ID` vide côté backend. |
 | `GOOGLE_ACCOUNT_CONFLICT` (409) | Ce compte Google est déjà associé à un autre compte Flex. |
 | `GOOGLE_ALREADY_LINKED` (409) | Le compte Flex a déjà un autre compte Google associé. |
+| `403 access_denied` / « app not verified » | Écran de consentement OAuth en mode **Testing** : ajouter l'adresse Google testée dans **Test users**, ou publier l'application. |
 | `404 page not found` sur `/auth/google` | Le backend déployé ne contient pas encore le code Google : redéployer le dernier commit (changer une variable d'environnement ne reconstruit pas l'image). |
 | Le sélecteur ne s'ouvre pas | Tester sur un appareil/émulateur avec les Google Play Services. |
+| La connexion échoue puis « Réessayer » ne rouvre pas le sélecteur | Corrigé : chaque nouvelle tentative déconnecte d'abord la session Google native (`signOut`) pour forcer le sélecteur de comptes. |
+
+> Diagnostic : l'application affiche désormais le code exact renvoyé par Google
+> (`ApiException: 10`, réseau, etc.) et journalise l'erreur complète avec
+> `debugPrint`. Après avoir corrigé Google Cloud, **désinstaller puis
+> réinstaller** l'APK (le SHA-1 est lu à l'installation).
 
 > `com.example.flex` est un identifiant de démonstration. Pour une publication
 > Play Store, utiliser un identifiant propre (par exemple `bj.flex.app`) et

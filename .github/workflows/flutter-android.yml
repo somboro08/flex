@@ -99,6 +99,9 @@ jobs:
           if [ -z "$GOOGLE_WEB_CLIENT_ID" ]; then
             echo "::warning::GOOGLE_WEB_CLIENT_ID is not set. The Google button will stay disabled in this APK."
           fi
+          # Public value (embedded in the APK). Printed so the build log proves
+          # the APK uses the Web client, not the Android client by mistake.
+          echo "Google Web client id used by this APK: $GOOGLE_WEB_CLIENT_ID"
           echo "GOOGLE_WEB_CLIENT_ID=$GOOGLE_WEB_CLIENT_ID" >> "$GITHUB_ENV"
 
       - name: Configure release signing
