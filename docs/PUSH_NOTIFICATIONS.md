@@ -79,7 +79,23 @@ et le push est désactivé.
 Le backend lit `project_id`, `client_email` et `private_key`. Si la variable
 est absente ou invalide, il logue un avertissement et désactive le push.
 
-### 4. iOS (plus tard)
+### 4. Redéployer le backend
+
+Les nouveaux endpoints (`POST`/`DELETE /notifications/device-token`) et la
+migration `010_device_tokens` n'existent qu'après un **redéploiement** du
+service Render :
+
+1. Render → service `flex-api` → **Manual Deploy → Deploy latest commit**.
+2. Attendre la fin du déploiement (le conteneur exécute `./migrate up` au
+   démarrage ; la table `device_tokens` est créée automatiquement).
+3. Vérifier `GET /api/v1/health` (200) puis, sans jeton,
+   `POST /api/v1/notifications/device-token` doit répondre **401** (route
+   présente) et non 404.
+
+Sans cette étape, l'application reçoit les notifications in-app mais le
+téléphone ne s'enregistre pas pour le push.
+
+### 5. iOS (plus tard)
 
 1. Ajouter l'application iOS dans Firebase et télécharger
    `GoogleService-Info.plist` dans `ios/Runner/`.
