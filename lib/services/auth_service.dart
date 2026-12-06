@@ -37,10 +37,15 @@ class GoogleSignInUnavailable implements Exception {
   final GoogleAuthErrorKind kind;
   final Object? cause;
 
+  /// Raw technical detail (plugin code, HTTP status, body). Shown only in the
+  /// collapsible diagnostic panel so a tester can send it to the developer.
+  final String? technical;
+
   const GoogleSignInUnavailable(
     this.message, {
     this.kind = GoogleAuthErrorKind.unknown,
     this.cause,
+    this.technical,
   });
 
   @override
@@ -175,14 +180,7 @@ class AuthService extends ChangeNotifier {
     } on GoogleSignInUnavailable {
       rethrow;
     } on DioException catch (error) {
-      throw GoogleSignInUnavailable(
-        ApiClient.errorMessage(
-          error,
-          fallback: 'Connexion Google refusée par le serveur.',
-        ),
-        kind: GoogleAuthErrorKind.server,
-        cause: error,
-      );
+      throw _googleServerFailure(error, action: 'Connexion');
     }
 
     throw const GoogleSignInUnavailable(
@@ -223,19 +221,52 @@ class AuthService extends ChangeNotifier {
     } on GoogleSignInUnavailable {
       rethrow;
     } on DioException catch (error) {
-      throw GoogleSignInUnavailable(
-        ApiClient.errorMessage(
-          error,
-          fallback: 'Association Google refusée par le serveur.',
-        ),
-        kind: GoogleAuthErrorKind.server,
-        cause: error,
-      );
+      throw _googleServerFailure(error, action: 'Association');
     }
 
     throw const GoogleSignInUnavailable(
       'Association Google refusée par le serveur.',
       kind: GoogleAuthErrorKind.server,
+    );
+  }
+
+  /// Builds a readable failure for a rejected `/auth/google` request. The raw
+  /// status/body is kept in [GoogleSignInUnavailable.technical] for diagnosis.
+  GoogleSignInUnavailable _googleServerFailure(
+    DioException error, {
+    required String action,
+  }) {
+    final status = error.response?.statusCode;
+    final data = error.response?.data;
+
+    String? apiDetails;
+    String? apiMessage;
+    if (data is Map) {
+      final apiError = data['error'];
+      if (apiError is Map && apiError['details'] != null) {
+        apiDetails = apiError['details'].toString();
+      }
+      if (data['message'] != null) {
+        apiMessage = data['message'].toString();
+      }
+    }
+
+    final message = apiDetails ??
+        apiMessage ??
+        (status == 401
+            ? 'Le serveur a refusé le jeton Google (401). Vérifiez GOOGLE_CLIENT_ID sur le backend.'
+            : status == 503
+                ? 'La connexion Google n\'est pas configurée sur le serveur (503).'
+                : status == 409
+                    ? 'Ce compte Google est déjà associé à un autre compte Flex.'
+                    : '$action Google refusée par le serveur.');
+
+    return GoogleSignInUnavailable(
+      message,
+      kind: GoogleAuthErrorKind.server,
+      cause: error,
+      technical: 'HTTP ${status ?? '?'} ${error.requestOptions.method} '
+          '${error.requestOptions.path} -> $data',
     );
   }
 
@@ -281,6 +312,8 @@ class AuthService extends ChangeNotifier {
         throw const GoogleSignInUnavailable(
           'Google n\'a pas fourni de jeton. Le client OAuth Android ou son empreinte SHA-1 est probablement mal configuré.',
           kind: GoogleAuthErrorKind.configuration,
+          technical: 'idToken is null or empty; '
+              'serverClientId=${GoogleConfig.webClientId}',
         );
       }
       return idToken;
@@ -318,6 +351,10 @@ class AuthService extends ChangeNotifier {
         ? '${error.message ?? ''} ${error.details ?? ''}'.toLowerCase()
         : error.toString().toLowerCase();
     final blob = '$code $details';
+    final technical = error is PlatformException
+        ? 'PlatformException(${error.code}) '
+            'message=${error.message} details=${error.details}'
+        : error.toString();
 
     // User dismissed the chooser (Android 12501 / iOS sign_in_canceled).
     if (code == 'sign_in_canceled' ||
@@ -334,6 +371,7 @@ class AuthService extends ChangeNotifier {
         'Impossible de joindre Google. Vérifiez votre connexion internet.',
         kind: GoogleAuthErrorKind.network,
         cause: error,
+        technical: technical,
       );
     }
 
@@ -344,6 +382,7 @@ class AuthService extends ChangeNotifier {
         'Google refuse cette version de l\'application : son empreinte SHA-1 de signature n\'est pas autorisée. Enregistrez-la dans le client OAuth Android du projet Google Cloud, puis réinstallez l\'application.',
         kind: GoogleAuthErrorKind.configuration,
         cause: error,
+        technical: technical,
       );
     }
 
@@ -354,6 +393,7 @@ class AuthService extends ChangeNotifier {
         'Google n\'a pas pu valider la connexion. Vérifiez le client OAuth Android (package + SHA-1) et l\'écran de consentement Google Cloud.',
         kind: GoogleAuthErrorKind.configuration,
         cause: error,
+        technical: technical,
       );
     }
 
@@ -362,6 +402,7 @@ class AuthService extends ChangeNotifier {
         'Une connexion Google est déjà en cours. Patientez quelques secondes puis réessayez.',
         kind: GoogleAuthErrorKind.unknown,
         cause: error,
+        technical: technical,
       );
     }
 
@@ -369,6 +410,7 @@ class AuthService extends ChangeNotifier {
       'Connexion Google impossible. Réessayez dans un instant.',
       kind: GoogleAuthErrorKind.unknown,
       cause: error,
+      technical: technical,
     );
   }
 

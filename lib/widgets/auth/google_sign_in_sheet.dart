@@ -1,10 +1,12 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
 
 import '../../services/api_client.dart';
 import '../../services/auth_service.dart';
+import '../../services/diagnostics_service.dart';
 import '../../theme/flex_theme.dart';
 import 'google_g_mark.dart';
 
@@ -42,8 +44,11 @@ class _GoogleSignInSheetState extends State<GoogleSignInSheet> {
   bool _succeeded = false;
   bool _cancelled = false;
   bool _isConfigError = false;
+  bool _showDetails = false;
   int _attempts = 0;
   String? _error;
+  String? _technical;
+  Map<String, String> _diagnostics = const {};
   Timer? _autoStart;
 
   @override
@@ -76,7 +81,9 @@ class _GoogleSignInSheetState extends State<GoogleSignInSheet> {
       _attempts++;
       _isLoading = true;
       _error = null;
+      _technical = null;
       _isConfigError = false;
+      _showDetails = false;
       _cancelled = false;
     });
 
@@ -104,20 +111,37 @@ class _GoogleSignInSheetState extends State<GoogleSignInSheet> {
         _cancelled = true;
       });
     } catch (error) {
-      if (!mounted) return;
+      final unavailable = error is GoogleSignInUnavailable ? error : null;
       final fallback = widget.link
           ? 'Association Google impossible. Réessayez.'
           : 'Connexion Google impossible. Réessayez.';
+      final diagnostics = await DiagnosticsService.collect();
+      if (!mounted) return;
       setState(() {
         _isLoading = false;
         _cancelled = false;
-        _error = error is GoogleSignInUnavailable
-            ? error.message
-            : ApiClient.errorMessage(error, fallback: fallback);
-        _isConfigError = error is GoogleSignInUnavailable &&
-            error.kind == GoogleAuthErrorKind.configuration;
+        _error = unavailable?.message ??
+            ApiClient.errorMessage(error, fallback: fallback);
+        _technical = unavailable?.technical ?? error.toString();
+        _isConfigError = unavailable?.kind == GoogleAuthErrorKind.configuration;
+        _diagnostics = diagnostics;
       });
     }
+  }
+
+  String get _diagnosticText => DiagnosticsService.format(_diagnostics,
+      error: _error, technical: _technical);
+
+  Future<void> _copyDiagnostics() async {
+    await Clipboard.setData(ClipboardData(text: _diagnosticText));
+    if (!mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(
+      const SnackBar(
+        content: Text(
+          'Diagnostic copié. Collez-le dans la conversation avec le support.',
+        ),
+      ),
+    );
   }
 
   @override
@@ -255,6 +279,84 @@ class _GoogleSignInSheetState extends State<GoogleSignInSheet> {
                           ),
                           textAlign: TextAlign.center,
                         ),
+                        if ((_diagnostics['sha1'] ?? '').isNotEmpty) ...[
+                          const SizedBox(height: 8),
+                          Container(
+                            width: double.infinity,
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 12,
+                              vertical: 8,
+                            ),
+                            decoration: BoxDecoration(
+                              color: isDark
+                                  ? FlexColors.neutral900
+                                  : FlexColors.neutral100,
+                              borderRadius: BorderRadius.circular(10),
+                              border: Border.all(color: border),
+                            ),
+                            child: SelectableText(
+                              'Package : ${_diagnostics['packageName'] ?? 'com.example.flex'}\n'
+                              'SHA-1 : ${_diagnostics['sha1']}',
+                              style: TextStyle(
+                                fontFamily: 'monospace',
+                                fontSize: 11,
+                                height: 1.45,
+                                color: titleColor,
+                              ),
+                            ),
+                          ),
+                        ],
+                      ],
+                      if (_error != null) ...[
+                        const SizedBox(height: 4),
+                        TextButton.icon(
+                          onPressed: () =>
+                              setState(() => _showDetails = !_showDetails),
+                          icon: Icon(
+                            _showDetails
+                                ? Icons.expand_less_rounded
+                                : Icons.expand_more_rounded,
+                            size: 18,
+                          ),
+                          label: Text(
+                            _showDetails
+                                ? 'Masquer les détails'
+                                : 'Afficher les détails',
+                          ),
+                        ),
+                        if (_showDetails) ...[
+                          Container(
+                            width: double.infinity,
+                            padding: const EdgeInsets.all(12),
+                            decoration: BoxDecoration(
+                              color: isDark
+                                  ? FlexColors.neutral900
+                                  : FlexColors.neutral100,
+                              borderRadius: BorderRadius.circular(12),
+                              border: Border.all(color: border),
+                            ),
+                            child: ConstrainedBox(
+                              constraints: const BoxConstraints(maxHeight: 180),
+                              child: SingleChildScrollView(
+                                child: SelectableText(
+                                  _diagnosticText,
+                                  style: TextStyle(
+                                    fontFamily: 'monospace',
+                                    fontSize: 11,
+                                    height: 1.45,
+                                    color: titleColor,
+                                  ),
+                                ),
+                              ),
+                            ),
+                          ),
+                          const SizedBox(height: 4),
+                          TextButton.icon(
+                            onPressed: _copyDiagnostics,
+                            icon: const Icon(Icons.copy_rounded, size: 16),
+                            label: const Text('Copier le diagnostic'),
+                          ),
+                        ],
                       ],
                       const SizedBox(height: 22),
                       SizedBox(

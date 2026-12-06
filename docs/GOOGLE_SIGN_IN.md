@@ -142,10 +142,24 @@ configuration CI/CD. Ne jamais committer de secret OAuth dans le dépôt.
 | Le sélecteur ne s'ouvre pas | Tester sur un appareil/émulateur avec les Google Play Services. |
 | La connexion échoue puis « Réessayer » ne rouvre pas le sélecteur | Corrigé : chaque nouvelle tentative déconnecte d'abord la session Google native (`signOut`) pour forcer le sélecteur de comptes. |
 
-> Diagnostic : l'application affiche désormais le code exact renvoyé par Google
-> (`ApiException: 10`, réseau, etc.) et journalise l'erreur complète avec
-> `debugPrint`. Après avoir corrigé Google Cloud, **désinstaller puis
-> réinstaller** l'APK (le SHA-1 est lu à l'installation).
+### Diagnostic intégré (sans `adb logcat`)
+
+Quand la connexion Google échoue, le bottom sheet propose **« Afficher les
+détails »** puis **« Copier le diagnostic »**. Le texte copié contient :
+
+- le commit CI utilisé pour construire l'APK (`BUILD_SHA`) ;
+- le `packageName` et le **SHA-1 réel de l'APK installé** (lu nativement) ;
+- la version Android et la version de l'application ;
+- le client OAuth Web compilé dans l'app ;
+- le message d'erreur et le code technique exact (`PlatformException`, statut
+  HTTP, corps de réponse).
+
+C'est ce bloc qu'il faut transmettre au support : il permet de vérifier en une
+lecture que le SHA-1 installé correspond bien à celui enregistré dans Google
+Cloud.
+
+> Après avoir corrigé Google Cloud, **désinstaller puis réinstaller** l'APK (le
+> SHA-1 est lu à l'installation).
 
 > `com.example.flex` est un identifiant de démonstration. Pour une publication
 > Play Store, utiliser un identifiant propre (par exemple `bj.flex.app`) et

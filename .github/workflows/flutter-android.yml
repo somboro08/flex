@@ -130,7 +130,8 @@ jobs:
           set -o pipefail
           flutter build apk --release \
             --dart-define=API_BASE_URL="$API_BASE_URL" \
-            --dart-define=GOOGLE_WEB_CLIENT_ID="$GOOGLE_WEB_CLIENT_ID" 2>&1 | tee build-apk.log
+            --dart-define=GOOGLE_WEB_CLIENT_ID="$GOOGLE_WEB_CLIENT_ID" \
+            --dart-define=BUILD_SHA="$GITHUB_SHA" 2>&1 | tee build-apk.log
 
       - name: Verify APK signature
         shell: bash

@@ -34,6 +34,11 @@ mais l'ID token qu'elle produit est vérifié par le backend avec
 [GOOGLE_SIGN_IN.md](GOOGLE_SIGN_IN.md) pour créer le client Android et son
 empreinte SHA-1.
 
+Chaque APK embarque aussi le commit qui l'a produit
+(`--dart-define=BUILD_SHA=$GITHUB_SHA`). En cas d'échec Google, le bouton
+**« Afficher les détails »** du bottom sheet permet de copier ce commit, le
+package, le SHA-1 réel de l'APK installé et le code d'erreur exact.
+
 ## Signature stable de l'APK
 
 Par défaut, un build sans keystore utilise la clé debug du runner GitHub, dont
