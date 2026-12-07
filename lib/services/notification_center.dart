@@ -1,7 +1,7 @@
 import 'dart:async';
 
 import 'package:flutter/foundation.dart';
-import 'package:flutter_app_badger/flutter_app_badger.dart';
+import 'package:app_badge_plus/app_badge_plus.dart';
 
 import '../repositories/notification_repository.dart';
 
@@ -80,12 +80,8 @@ class NotificationCenter extends ChangeNotifier {
       return;
     }
     try {
-      if (!await FlutterAppBadger.isAppBadgeSupported()) return;
-      if (count <= 0) {
-        await FlutterAppBadger.removeBadge();
-      } else {
-        await FlutterAppBadger.updateBadgeCount(count);
-      }
+      if (!await AppBadgePlus.isSupported()) return;
+      await AppBadgePlus.updateBadge(count <= 0 ? 0 : count);
     } catch (e) {
       debugPrint('Launcher badge unavailable: $e');
     }
