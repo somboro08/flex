@@ -1,37 +1,50 @@
 package handlers
 
 import (
+	"context"
 	"strconv"
+	"time"
 
 	"github.com/gin-gonic/gin"
 	"github.com/google/uuid"
 	"github.com/somboro08/flex-api/internal/middleware"
 	"github.com/somboro08/flex-api/internal/models"
 	"github.com/somboro08/flex-api/internal/repository"
+	"github.com/somboro08/flex-api/internal/services"
 	"github.com/somboro08/flex-api/pkg/response"
 )
 
 type ListingHandler struct {
 	listingRepo *repository.ListingRepository
+	userRepo    *repository.UserRepository
+	notifier    *services.Notifier
 }
 
-func NewListingHandler(listingRepo *repository.ListingRepository) *ListingHandler {
-	return &ListingHandler{listingRepo: listingRepo}
+func NewListingHandler(
+	listingRepo *repository.ListingRepository,
+	userRepo *repository.UserRepository,
+	notifier *services.Notifier,
+) *ListingHandler {
+	return &ListingHandler{
+		listingRepo: listingRepo,
+		userRepo:    userRepo,
+		notifier:    notifier,
+	}
 }
 
 type createListingInput struct {
-	Titre          string              `json:"titre" binding:"required"`
-	Description    string              `json:"description" binding:"required"`
-	TypeLogement   models.ListingType  `json:"typeLogement"`
-	Ville          string              `json:"ville" binding:"required"`
-	Quartier       string              `json:"quartier" binding:"required"`
-	Adresse        string              `json:"adresse" binding:"required"`
-	Latitude       float64             `json:"latitude" binding:"required"`
-	Longitude      float64             `json:"longitude" binding:"required"`
-	PrixParNuit    float64             `json:"prixParNuit" binding:"required"`
-	NombreChambres int                 `json:"nombreChambres"`
-	Photos         []string            `json:"photos"`
-	Equipements    []string            `json:"equipements"`
+	Titre          string             `json:"titre" binding:"required"`
+	Description    string             `json:"description" binding:"required"`
+	TypeLogement   models.ListingType `json:"typeLogement"`
+	Ville          string             `json:"ville" binding:"required"`
+	Quartier       string             `json:"quartier" binding:"required"`
+	Adresse        string             `json:"adresse" binding:"required"`
+	Latitude       float64            `json:"latitude" binding:"required"`
+	Longitude      float64            `json:"longitude" binding:"required"`
+	PrixParNuit    float64            `json:"prixParNuit" binding:"required"`
+	NombreChambres int                `json:"nombreChambres"`
+	Photos         []string           `json:"photos"`
+	Equipements    []string           `json:"equipements"`
 }
 
 func (h *ListingHandler) requireHote(c *gin.Context) bool {
@@ -69,6 +82,24 @@ func (h *ListingHandler) Create(c *gin.Context) {
 		response.InternalError(c, "Erreur lors de la création")
 		return
 	}
+
+	// Tell the community about the new listing. Runs in the background so a
+	// large audience never slows down the publish action.
+	listingID := listing.ID.String()
+	listingTitle := listing.Titre
+	listingCity := listing.Ville
+	ownerID := userID
+	go func() {
+		ctx, cancel := context.WithTimeout(context.Background(), 45*time.Second)
+		defer cancel()
+		recipients, err := h.userRepo.ListIDsExcept(ctx, ownerID)
+		if err != nil || len(recipients) == 0 {
+			return
+		}
+		body := listingTitle + " est disponible à " + listingCity
+		h.notifier.NotifyMany(ctx, recipients, models.NotifNewListing,
+			"Nouveau logement publié", body, &listingID)
+	}()
 
 	response.Created(c, "Logement créé avec succès", listing)
 }

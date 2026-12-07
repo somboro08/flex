@@ -9,6 +9,7 @@ import '../config/firebase_config.dart';
 import '../core/notifications/notification_routes.dart';
 import '../repositories/notification_repository.dart';
 import 'auth_service.dart';
+import 'message_center.dart';
 import 'notification_center.dart';
 
 /// Runs when a data message arrives while the app is terminated/background.
@@ -60,7 +61,7 @@ class PushNotificationService {
 
   Future<void> initialize({
     required void Function(String route) onOpen,
-    void Function(String title, String body)? onForegroundMessage,
+    void Function(String title, String body, String route)? onForegroundMessage,
   }) async {
     if (_initialized || !FirebaseConfig.enabled || !_supported) return;
     _initialized = true;
@@ -103,10 +104,11 @@ class PushNotificationService {
 
       FirebaseMessaging.onMessage.listen((message) {
         NotificationCenter.instance.refresh();
+        MessageCenter.instance.refresh();
         final title = message.notification?.title ?? 'Flex';
         final body = message.notification?.body ?? '';
         if (body.isNotEmpty) {
-          onForegroundMessage?.call(title, body);
+          onForegroundMessage?.call(title, body, _routeFor(message));
         }
       });
 
@@ -168,9 +170,12 @@ class PushNotificationService {
   }
 
   void _handleMessage(RemoteMessage message) {
+    _onOpen?.call(_routeFor(message));
+  }
+
+  String _routeFor(RemoteMessage message) {
     final type = message.data['type']?.toString() ?? '';
     final refId = message.data['refId']?.toString();
-    final route = NotificationRoutes.routeFor(type, refId) ?? '/notifications';
-    _onOpen?.call(route);
+    return NotificationRoutes.routeFor(type, refId) ?? '/notifications';
   }
 }

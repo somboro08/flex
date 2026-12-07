@@ -9,19 +9,20 @@ import (
 type NotificationType string
 
 const (
-	NotifBookingReceived   NotificationType = "booking_received"
-	NotifBookingConfirmed  NotificationType = "booking_confirmed"
-	NotifBookingCancelled  NotificationType = "booking_cancelled"
-	NotifPaymentReceived   NotificationType = "payment_received"
-	NotifVisitReceived     NotificationType = "visit_received"
-	NotifVisitConfirmed    NotificationType = "visit_confirmed"
-	NotifVisitCancelled    NotificationType = "visit_cancelled"
-	NotifNewMessage        NotificationType = "new_message"
-	NotifCertified         NotificationType = "listing_certified"
-	NotifReviewReceived    NotificationType = "review_received"
-	NotifRentalRequest     NotificationType = "rental_request"
-	NotifRentalResponded   NotificationType = "rental_responded"
-	NotifSystem            NotificationType = "system"
+	NotifBookingReceived  NotificationType = "booking_received"
+	NotifBookingConfirmed NotificationType = "booking_confirmed"
+	NotifBookingCancelled NotificationType = "booking_cancelled"
+	NotifPaymentReceived  NotificationType = "payment_received"
+	NotifVisitReceived    NotificationType = "visit_received"
+	NotifVisitConfirmed   NotificationType = "visit_confirmed"
+	NotifVisitCancelled   NotificationType = "visit_cancelled"
+	NotifNewMessage       NotificationType = "new_message"
+	NotifNewListing       NotificationType = "new_listing"
+	NotifCertified        NotificationType = "listing_certified"
+	NotifReviewReceived   NotificationType = "review_received"
+	NotifRentalRequest    NotificationType = "rental_request"
+	NotifRentalResponded  NotificationType = "rental_responded"
+	NotifSystem           NotificationType = "system"
 )
 
 type Notification struct {

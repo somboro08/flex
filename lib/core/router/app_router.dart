@@ -1,6 +1,5 @@
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
-import 'package:shared_preferences/shared_preferences.dart';
 import '../../services/auth_service.dart';
 import '../../shared/widgets/app_shell.dart';
 import '../../models/models.dart';
@@ -32,7 +31,7 @@ import '../../screens/locataire/renew_booking_screen.dart';
 import '../../screens/chat/conversations_screen.dart';
 import '../../screens/chat/chat_screen.dart';
 import '../../screens/auth_screen.dart';
-import '../../screens/onboarding/onboarding_screen.dart';
+import '../../screens/splash/app_loader_screen.dart';
 
 final _rootNavigatorKey = GlobalKey<NavigatorState>();
 final _shellNavigatorKey = GlobalKey<NavigatorState>();
@@ -40,23 +39,15 @@ final _shellNavigatorKey = GlobalKey<NavigatorState>();
 GoRouter createAppRouter(AuthService authService) {
   return GoRouter(
     navigatorKey: _rootNavigatorKey,
-    initialLocation: '/home',
+    initialLocation: '/',
     // Le parcours est ouvert aux visiteurs : la connexion n'est exigée
     // qu'au moment d'une action qui demande une identité (voir AuthGate).
     // Chaque écran privé affiche son propre état « connexion requise ».
-    redirect: (context, state) async {
-      final location = state.matchedLocation;
-      if (location == '/onboarding' || location == '/auth') return null;
-      final prefs = await SharedPreferences.getInstance();
-      final onboardingDone = prefs.getBool('onboarding_done') ?? false;
-      if (!onboardingDone) return '/onboarding';
-      return null;
-    },
     routes: [
       // ── Auth / Onboarding ────────────────────────────────
       GoRoute(
-        path: '/onboarding',
-        builder: (context, state) => const OnboardingScreen(),
+        path: '/',
+        builder: (context, state) => const AppLoaderScreen(),
       ),
       GoRoute(
         path: '/auth',
@@ -120,19 +111,35 @@ GoRouter createAppRouter(AuthService authService) {
       GoRoute(
         path: '/chat/:recipientId',
         builder: (context, state) {
-          final extra = state.extra;
           final recipientId = state.pathParameters['recipientId'] ?? '';
+          final query = state.uri.queryParameters;
+          final extra = state.extra;
+
+          Listing? listing;
+          String initialMessage = '';
+          String? extraName;
+          String? extraPhoto;
           if (extra is Listing) {
-            return ChatScreen(listing: extra, recipientId: recipientId);
+            listing = extra;
+          } else if (extra is Map) {
+            if (extra['listing'] is Listing) {
+              listing = extra['listing'] as Listing;
+            }
+            initialMessage = (extra['initialMessage'] as String?) ?? '';
+            extraName = extra['name'] as String?;
+            extraPhoto = extra['photo'] as String?;
           }
-          if (extra is Map && extra['listing'] is Listing) {
-            return ChatScreen(
-              listing: extra['listing'] as Listing,
-              recipientId: recipientId,
-              initialMessage: extra['initialMessage'] as String? ?? '',
-            );
-          }
-          return const _ChatUnavailable();
+
+          if (recipientId.isEmpty) return const _ChatUnavailable();
+
+          return ChatScreen(
+            recipientId: recipientId,
+            recipientName: query['name'] ?? extraName ?? '',
+            recipientPhotoUrl: query['photo'] ?? extraPhoto,
+            listingId: query['listingId'] ?? listing?.id,
+            listingTitle: query['listingTitle'] ?? listing?.titre ?? '',
+            initialMessage: initialMessage,
+          );
         },
       ),
 

@@ -27,6 +27,7 @@ type Handlers struct {
 	Upload       *UploadHandler
 	WS           *WSHandler
 	Admin        *AdminHandler
+	AppContent   *AppContentHandler
 }
 
 func NewHandlers(db *gorm.DB, redis *redis.Client, cfg *config.Config) *Handlers {
@@ -44,6 +45,7 @@ func NewHandlers(db *gorm.DB, redis *redis.Client, cfg *config.Config) *Handlers
 	deviceTokenRepo := repository.NewDeviceTokenRepository(db)
 	paymentRepo := repository.NewPaymentRepository(db)
 	rentalRepo := repository.NewRentalRepository(db)
+	appContentRepo := repository.NewAppContentRepository(db)
 
 	// JWT
 	jwtManager := jwt.New(cfg.JWT)
@@ -61,7 +63,7 @@ func NewHandlers(db *gorm.DB, redis *redis.Client, cfg *config.Config) *Handlers
 	// Handlers
 	authHandler := NewAuthHandler(authService, userRepo, listingRepo)
 	healthHandler := NewHealthHandler(db, redis)
-	listingHandler := NewListingHandler(listingRepo)
+	listingHandler := NewListingHandler(listingRepo, userRepo, notifier)
 	bookingHandler := NewBookingHandler(bookingRepo, listingRepo, notifier)
 	visitHandler := NewVisitHandler(visitRepo, listingRepo, notifier)
 	auditHandler := NewAuditHandler(auditRepo, listingRepo, notifier)
@@ -73,6 +75,7 @@ func NewHandlers(db *gorm.DB, redis *redis.Client, cfg *config.Config) *Handlers
 	uploadHandler := NewUploadHandler("./uploads", cfg.Cloudinary)
 	wsHandler := NewWSHandler()
 	adminHandler := NewAdminHandler(userRepo, listingRepo, bookingRepo, auditRepo, notifier)
+	appContentHandler := NewAppContentHandler(appContentRepo)
 
 	return &Handlers{
 		Auth:         authHandler,
@@ -89,6 +92,7 @@ func NewHandlers(db *gorm.DB, redis *redis.Client, cfg *config.Config) *Handlers
 		Upload:       uploadHandler,
 		WS:           wsHandler,
 		Admin:        adminHandler,
+		AppContent:   appContentHandler,
 	}
 }
 
@@ -116,6 +120,9 @@ func SetupRouter(h *Handlers, cfg *config.Config, db *gorm.DB, rdb *redis.Client
 		v1.GET("/health", h.Health.Health)
 		v1.GET("/readiness", h.Health.Readiness)
 
+		// Remote app configuration (public, audience-aware)
+		v1.GET("/app/config", authMiddleware.OptionalAuth(), h.AppContent.GetConfig)
+
 		// Upload & WebSockets & Webhooks
 		v1.POST("/upload", h.Upload.Upload)
 		v1.GET("/ws", h.WS.HandleWS)
@@ -126,6 +133,14 @@ func SetupRouter(h *Handlers, cfg *config.Config, db *gorm.DB, rdb *redis.Client
 		v1.POST("/admin/listings/:id/approve", h.Admin.ApproveListing)
 		v1.GET("/admin/users/identity", h.Admin.ListIdentities)
 		v1.POST("/admin/users/:id/verify", h.Admin.VerifyUserIdentity)
+
+		// Admin: in-app messages & remote app control
+		v1.GET("/admin/app/messages", h.AppContent.ListMessages)
+		v1.POST("/admin/app/messages", h.AppContent.CreateMessage)
+		v1.PUT("/admin/app/messages/:id", h.AppContent.UpdateMessage)
+		v1.DELETE("/admin/app/messages/:id", h.AppContent.DeleteMessage)
+		v1.GET("/admin/app/control", h.AppContent.GetControl)
+		v1.PUT("/admin/app/control", h.AppContent.UpdateControl)
 
 		// Auth (no auth required)
 		auth := v1.Group("/auth")
@@ -204,6 +219,8 @@ func SetupRouter(h *Handlers, cfg *config.Config, db *gorm.DB, rdb *redis.Client
 
 			// Messages
 			protected.POST("/messages", h.Message.Send)
+			protected.GET("/messages/conversations", h.Message.GetConversations)
+			protected.GET("/messages/unread-count", h.Message.UnreadCount)
 			protected.GET("/messages/:other_user_id", h.Message.GetConversation)
 
 			// Reviews

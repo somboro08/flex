@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
+import '../../services/message_center.dart';
 import 'adaptive_scaffold.dart';
 
 /// The primary application shell. Wraps the ShellRoute child (page body)
@@ -64,11 +65,15 @@ class AppShell extends StatelessWidget {
   Widget build(BuildContext context) {
     final selectedIndex = _selectedIndex(context);
 
-    return AdaptiveScaffold(
-      selectedIndex: selectedIndex,
-      onDestinationSelected: (i) => _onDestinationSelected(context, i),
-      destinations: _destinations,
-      body: child,
+    return AnimatedBuilder(
+      animation: MessageCenter.instance,
+      builder: (context, _) => AdaptiveScaffold(
+        selectedIndex: selectedIndex,
+        onDestinationSelected: (i) => _onDestinationSelected(context, i),
+        destinations: _destinations,
+        badges: {3: MessageCenter.instance.unreadCount},
+        body: child,
+      ),
     );
   }
 }

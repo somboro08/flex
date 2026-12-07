@@ -11,6 +11,11 @@ class NotificationRoutes {
       case 'new_message':
         return '/conversations';
 
+      case 'new_listing':
+        return (refId != null && refId.isNotEmpty)
+            ? '/listing/$refId'
+            : '/notifications';
+
       case 'listing_certified':
         return (refId != null && refId.isNotEmpty)
             ? '/listing/$refId'

@@ -165,3 +165,13 @@ func (r *UserRepository) VerifyIdentity(ctx context.Context, id uuid.UUID, statu
 		"is_verified":         isVerified,
 	}).Error
 }
+
+// ListIDsExcept returns the IDs of every active user except excludedID.
+// Used to broadcast a "new listing" notification.
+func (r *UserRepository) ListIDsExcept(ctx context.Context, excludedID uuid.UUID) ([]uuid.UUID, error) {
+	var ids []uuid.UUID
+	err := r.db.WithContext(ctx).Model(&models.User{}).
+		Where("deleted_at IS NULL AND id <> ?", excludedID).
+		Pluck("id", &ids).Error
+	return ids, err
+}

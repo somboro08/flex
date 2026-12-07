@@ -18,6 +18,10 @@ import '../../shared/widgets/skeleton.dart';
 import '../../core/responsive/breakpoints.dart';
 import '../../core/responsive/content_container.dart';
 import '../../shared/widgets/adaptive_grid.dart';
+import '../../shared/widgets/flex_promo_card.dart';
+import '../../shared/widgets/app_message_presenter.dart';
+import '../../services/app_control_service.dart';
+import '../../services/message_center.dart';
 
 class HomeScreen extends StatefulWidget {
   const HomeScreen({super.key});
@@ -48,13 +52,28 @@ class _HomeScreenState extends State<HomeScreen> {
     _cyclePlaceholder();
     AuthService().addListener(_onAuthChanged);
     _onAuthChanged();
+    AppControlService.instance.addListener(_onAppContentChanged);
+    WidgetsBinding.instance.addPostFrameCallback((_) => _presentMessages());
+  }
+
+  void _onAppContentChanged() {
+    _presentMessages();
+  }
+
+  Future<void> _presentMessages() async {
+    if (!mounted) return;
+    await Future<void>.delayed(const Duration(milliseconds: 700));
+    if (!mounted) return;
+    await AppMessagePresenter.presentNext(context);
   }
 
   void _onAuthChanged() {
     if (AuthService().isLoggedIn) {
       NotificationCenter.instance.start();
+      MessageCenter.instance.start();
     } else {
       NotificationCenter.instance.stop();
+      MessageCenter.instance.stop();
     }
   }
 
@@ -419,6 +438,9 @@ class _HomeScreenState extends State<HomeScreen> {
                       ],
                       const SizedBox(height: FlexSpacing.md),
 
+                      // Remote announcement / promotion card
+                      const HomePromoBanner(),
+
                       // Category cards
                       SizedBox(
                         height: 210,
@@ -650,6 +672,7 @@ class _HomeScreenState extends State<HomeScreen> {
   @override
   void dispose() {
     AuthService().removeListener(_onAuthChanged);
+    AppControlService.instance.removeListener(_onAppContentChanged);
     _searchController.dispose();
     super.dispose();
   }

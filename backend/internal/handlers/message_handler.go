@@ -1,6 +1,8 @@
 package handlers
 
 import (
+	"strings"
+
 	"github.com/gin-gonic/gin"
 	"github.com/google/uuid"
 	"github.com/somboro08/flex-api/internal/middleware"
@@ -73,11 +75,44 @@ func (h *MessageHandler) Send(c *gin.Context) {
 	}
 
 	ref := msg.ID.String()
+	senderName := "Un utilisateur Flex"
+	if sender, err := h.userRepo.FindByID(c.Request.Context(), senderID); err == nil && sender != nil {
+		senderName = strings.TrimSpace(sender.Prenom + " " + sender.Nom)
+	}
+	preview := strings.TrimSpace(input.Content)
+	if len(preview) > 120 {
+		preview = preview[:120] + "…"
+	}
 	h.notifier.Notify(c.Request.Context(), recipientID, models.NotifNewMessage,
-		"Nouveau message",
-		"Vous avez reçu un nouveau message", &ref)
+		"Nouveau message de "+senderName,
+		preview, &ref)
 
 	response.Created(c, "Message envoyé avec succès", msg)
+}
+
+// GetConversations returns one row per discussion, newest first.
+func (h *MessageHandler) GetConversations(c *gin.Context) {
+	userID, _ := middleware.GetUserID(c)
+
+	conversations, err := h.messageRepo.ListConversations(c.Request.Context(), userID)
+	if err != nil {
+		response.InternalError(c, "Erreur lors de la récupération des conversations")
+		return
+	}
+	response.OK(c, "Conversations", conversations)
+}
+
+// UnreadCount returns the total number of unread messages, used for the
+// messaging tab badge.
+func (h *MessageHandler) UnreadCount(c *gin.Context) {
+	userID, _ := middleware.GetUserID(c)
+
+	count, err := h.messageRepo.CountUnread(c.Request.Context(), userID)
+	if err != nil {
+		response.InternalError(c, "Erreur lors du comptage des messages")
+		return
+	}
+	response.OK(c, "Messages non lus", gin.H{"count": count})
 }
 
 func (h *MessageHandler) GetConversation(c *gin.Context) {

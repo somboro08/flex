@@ -25,6 +25,7 @@ class AdaptiveScaffold extends StatefulWidget {
   final Widget body;
   final Widget? title;
   final List<Widget>? actions;
+  final Map<int, int> badges;
 
   const AdaptiveScaffold({
     super.key,
@@ -34,6 +35,7 @@ class AdaptiveScaffold extends StatefulWidget {
     required this.body,
     this.title,
     this.actions,
+    this.badges = const {},
   });
 
   @override
@@ -42,6 +44,17 @@ class AdaptiveScaffold extends StatefulWidget {
 
 class _AdaptiveScaffoldState extends State<AdaptiveScaffold> {
   bool _isSidebarCollapsed = false;
+
+  Widget _iconFor(int index, IconData icon, {Color? color, double? size}) {
+    final count = widget.badges[index] ?? 0;
+    final child = Icon(icon, color: color, size: size);
+    if (count <= 0) return child;
+    return Badge(
+      label: Text(count > 99 ? '99+' : '$count'),
+      backgroundColor: FlexColors.error,
+      child: child,
+    );
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -73,8 +86,8 @@ class _AdaptiveScaffoldState extends State<AdaptiveScaffold> {
             unselectedLabelStyle: const TextStyle(fontSize: 12),
             items: widget.destinations.map((item) {
               return BottomNavigationBarItem(
-                icon: Icon(item.icon),
-                activeIcon: Icon(item.selectedIcon),
+                icon: _iconFor(item.index, item.icon),
+                activeIcon: _iconFor(item.index, item.selectedIcon),
                 label: item.label,
               );
             }).toList(),
@@ -124,8 +137,8 @@ class _AdaptiveScaffoldState extends State<AdaptiveScaffold> {
               ),
               destinations: widget.destinations.map((item) {
                 return NavigationRailDestination(
-                  icon: Icon(item.icon),
-                  selectedIcon: Icon(item.selectedIcon),
+                  icon: _iconFor(item.index, item.icon),
+                  selectedIcon: _iconFor(item.index, item.selectedIcon),
                   label: Text(item.label),
                 );
               }).toList(),
@@ -230,14 +243,14 @@ class _AdaptiveScaffoldState extends State<AdaptiveScaffold> {
                             ),
                             child: Row(
                               children: [
-                                Icon(
+                                _iconFor(
+                                  item.index,
                                   isSelected ? item.selectedIcon : item.icon,
                                   color: isSelected
                                       ? FlexColors.primary500
                                       : (isDark ? FlexColors.neutral400 : FlexColors.neutral600),
                                   size: 22,
-                                ),
-                                if (!_isSidebarCollapsed) ...[
+                                ),                                if (!_isSidebarCollapsed) ...[
                                   const SizedBox(width: 14),
                                   Text(
                                     item.label,

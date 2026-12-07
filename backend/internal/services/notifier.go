@@ -59,10 +59,25 @@ func (n *Notifier) Notify(ctx context.Context, userID uuid.UUID, notifType model
 		data["refId"] = *notification.RefID
 	}
 
-	go n.pushToUser(notification.UserID, notification.Title, notification.Body, data)
+	// The unread count is sent as the launcher badge so the app icon shows
+	// the number of pending items even when the app is in the background.
+	var badge int
+	if count, err := n.repo.CountUnread(ctx, userID); err == nil {
+		badge = int(count)
+	}
+
+	go n.pushToUser(notification.UserID, notification.Title, notification.Body, badge, data)
 }
 
-func (n *Notifier) pushToUser(userID uuid.UUID, title, body string, data map[string]string) {
+// NotifyMany stores and pushes the same notification to several users.
+// Callers usually run it in a goroutine with a background context.
+func (n *Notifier) NotifyMany(ctx context.Context, userIDs []uuid.UUID, notifType models.NotificationType, title, body string, refID *string) {
+	for _, userID := range userIDs {
+		n.Notify(ctx, userID, notifType, title, body, refID)
+	}
+}
+
+func (n *Notifier) pushToUser(userID uuid.UUID, title, body string, badge int, data map[string]string) {
 	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
 	defer cancel()
 
@@ -73,7 +88,7 @@ func (n *Notifier) pushToUser(userID uuid.UUID, title, body string, data map[str
 	}
 
 	for _, device := range tokens {
-		if err := n.push.Send(ctx, device.Token, title, body, data); err != nil {
+		if err := n.push.Send(ctx, device.Token, title, body, badge, data); err != nil {
 			var pushErr *PushError
 			if errors.As(err, &pushErr) && pushErr.Unregistered {
 				// The app was uninstalled or the token was rotated: drop it.

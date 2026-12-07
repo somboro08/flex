@@ -80,6 +80,11 @@
     .doc-link { color: var(--info); text-decoration: underline; font-weight: 500; }
     .doc-link:hover { color: var(--primary); }
 
+    .input { width: 100%; background: #0F172A; color: var(--text); border: 1px solid var(--border); border-radius: 6px; padding: 0.5rem 0.6rem; font-size: 0.85rem; }
+    .input:focus { outline: none; border-color: var(--primary); }
+    .check { display: flex; align-items: center; gap: 8px; font-size: 0.85rem; color: var(--text-muted); }
+    .form-label { display: block; font-size: 0.8rem; color: var(--text-muted); margin-bottom: 4px; }
+
     footer { text-align: center; padding: 1.25rem; color: var(--text-muted); font-size: 0.8rem; border-top: 1px solid var(--border); }
   </style>
 </head>
@@ -99,6 +104,7 @@
       <button class="tab-btn" onclick="switchTab('identity')">🪪 Vérification d'Identité (KYC)</button>
       <button class="tab-btn" onclick="switchTab('telemetry')">⚡ Télémétrie & Logs d'Accès</button>
       <button class="tab-btn" onclick="switchTab('listings')">🏠 Annonces & Cartographie</button>
+      <button class="tab-btn" onclick="switchTab('app')">📱 Application — Messages & Contrôle</button>
     </div>
 
     <!-- TAB 1: OVERVIEW -->
@@ -259,6 +265,111 @@
         </table>
       </div>
     </div>
+    <!-- TAB 5: APP MESSAGES & REMOTE CONTROL -->
+    <div id="tab-app" style="display: none;">
+      <div class="panel">
+        <div class="panel-header">
+          <div class="panel-title">🎛️ Contrôle à distance de l'application</div>
+          <button class="btn btn-secondary" onclick="fetchControl()">Rafraîchir</button>
+        </div>
+        <div style="display:grid; grid-template-columns:repeat(auto-fit,minmax(240px,1fr)); gap:12px;">
+          <label class="check"><input type="checkbox" id="ctrl-blocked"> Bloquer l'application</label>
+          <label class="check"><input type="checkbox" id="ctrl-force"> Forcer la mise à jour</label>
+          <div>
+            <span class="form-label">Version minimale</span>
+            <input class="input" id="ctrl-min" placeholder="1.0.0">
+          </div>
+          <div>
+            <span class="form-label">URL du store</span>
+            <input class="input" id="ctrl-store" placeholder="https://play.google.com/store/apps/...">
+          </div>
+          <div>
+            <span class="form-label">Titre affiché</span>
+            <input class="input" id="ctrl-title" placeholder="Flex">
+          </div>
+        </div>
+        <div style="margin-top:12px;">
+          <span class="form-label">Message affiché sur l'overlay plein écran</span>
+          <textarea class="input" id="ctrl-message" rows="2" placeholder="Flex est momentanément indisponible…"></textarea>
+        </div>
+        <div style="margin-top:12px; display:flex; align-items:center; gap:12px;">
+          <button class="btn" onclick="saveControl()">Enregistrer le contrôle</button>
+          <span id="ctrl-status" style="font-size:0.8rem;color:var(--text-muted)"></span>
+        </div>
+      </div>
+
+      <div class="panel">
+        <div class="panel-header">
+          <div class="panel-title">💬 Messages, annonces & promotions in-app</div>
+          <button class="btn btn-secondary" onclick="resetMessageForm()">＋ Nouveau message</button>
+        </div>
+
+        <input type="hidden" id="msg-id">
+        <div style="display:grid; grid-template-columns:repeat(auto-fit,minmax(220px,1fr)); gap:12px;">
+          <div>
+            <span class="form-label">Type d'affichage</span>
+            <select class="input" id="msg-kind">
+              <option value="modal">Modale (au-dessus de toute page)</option>
+              <option value="bottomsheet">Bottom sheet</option>
+              <option value="card">Carte d'accueil</option>
+            </select>
+          </div>
+          <div>
+            <span class="form-label">Audience</span>
+            <select class="input" id="msg-audience">
+              <option value="all">Tous</option>
+              <option value="authenticated">Utilisateurs connectés</option>
+              <option value="guests">Visiteurs</option>
+            </select>
+          </div>
+          <div>
+            <span class="form-label">Priorité (plus grand = d'abord)</span>
+            <input class="input" id="msg-priority" type="number" value="0">
+          </div>
+          <div>
+            <span class="form-label">Titre</span>
+            <input class="input" id="msg-title" placeholder="Nouvelle fonctionnalité">
+          </div>
+          <div>
+            <span class="form-label">Image (URL, optionnel)</span>
+            <input class="input" id="msg-image" placeholder="https://…">
+          </div>
+          <div>
+            <span class="form-label">Libellé du bouton (optionnel)</span>
+            <input class="input" id="msg-cta-label" placeholder="Découvrir">
+          </div>
+          <div>
+            <span class="form-label">Route ou lien du bouton</span>
+            <input class="input" id="msg-cta-route" placeholder="/listing/... ou https://...">
+          </div>
+          <label class="check" style="align-self:end; padding-bottom:10px;"><input type="checkbox" id="msg-active" checked> Message actif</label>
+        </div>
+        <div style="margin-top:12px;">
+          <span class="form-label">Contenu</span>
+          <textarea class="input" id="msg-body" rows="3" placeholder="Décrivez l'annonce, la promotion ou la nouveauté…"></textarea>
+        </div>
+        <div style="margin-top:12px; display:flex; gap:8px;">
+          <button class="btn" id="msg-submit" onclick="saveMessage()">Créer le message</button>
+          <button class="btn btn-secondary" onclick="resetMessageForm()">Annuler</button>
+        </div>
+
+        <table style="margin-top:1.5rem;">
+          <thead>
+            <tr>
+              <th>Type</th>
+              <th>Titre & contenu</th>
+              <th>Audience</th>
+              <th>Priorité</th>
+              <th>Statut</th>
+              <th>Actions</th>
+            </tr>
+          </thead>
+          <tbody id="app-messages-table">
+            <tr><td colspan="6" style="color:#64748B">Chargement…</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </div>
   </main>
 
   <footer>
@@ -305,11 +416,13 @@
       document.getElementById('tab-identity').style.display = tab === 'identity' ? 'block' : 'none';
       document.getElementById('tab-telemetry').style.display = tab === 'telemetry' ? 'block' : 'none';
       document.getElementById('tab-listings').style.display = tab === 'listings' ? 'block' : 'none';
+      document.getElementById('tab-app').style.display = tab === 'app' ? 'block' : 'none';
 
       document.querySelectorAll('.tab-btn').forEach(btn => btn.classList.remove('active'));
       event.target.classList.add('active');
 
       if (tab === 'identity') fetchIdentities();
+      if (tab === 'app') { fetchControl(); fetchAppMessages(); }
     }
 
     async function fetchData() {
@@ -413,6 +526,184 @@
         fetchData();
       } catch (e) {
         alert('Erreur lors de la certification');
+      }
+    }
+
+    // ── Remote app control & in-app messages ─────────────────────────────
+    let appMessages = [];
+
+    async function fetchControl() {
+      try {
+        const res = await fetch('/api/v1/admin/app/control');
+        const data = await res.json();
+        const ctrl = data.data || {};
+        document.getElementById('ctrl-blocked').checked = !!ctrl.blocked;
+        document.getElementById('ctrl-force').checked = !!ctrl.forceUpdate;
+        document.getElementById('ctrl-min').value = ctrl.minVersion || '';
+        document.getElementById('ctrl-store').value = ctrl.storeUrl || '';
+        document.getElementById('ctrl-title').value = ctrl.title || 'Flex';
+        document.getElementById('ctrl-message').value = ctrl.message || '';
+      } catch (e) {
+        console.error('Erreur contrôle app:', e);
+      }
+    }
+
+    async function saveControl() {
+      const status = document.getElementById('ctrl-status');
+      const payload = {
+        blocked: document.getElementById('ctrl-blocked').checked,
+        forceUpdate: document.getElementById('ctrl-force').checked,
+        minVersion: document.getElementById('ctrl-min').value.trim(),
+        storeUrl: document.getElementById('ctrl-store').value.trim(),
+        title: document.getElementById('ctrl-title').value.trim() || 'Flex',
+        message: document.getElementById('ctrl-message').value.trim(),
+      };
+      status.innerText = 'Enregistrement…';
+      try {
+        const res = await fetch('/api/v1/admin/app/control', {
+          method: 'PUT',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(payload),
+        });
+        const data = await res.json();
+        status.innerText = res.ok ? '✓ Contrôle enregistré' : (data.message || 'Erreur');
+        status.style.color = res.ok ? 'var(--success)' : 'var(--danger)';
+      } catch (e) {
+        status.innerText = 'Erreur réseau';
+        status.style.color = 'var(--danger)';
+      }
+    }
+
+    async function fetchAppMessages() {
+      try {
+        const res = await fetch('/api/v1/admin/app/messages');
+        const data = await res.json();
+        appMessages = data.data || [];
+        renderAppMessages();
+      } catch (e) {
+        console.error('Erreur messages app:', e);
+      }
+    }
+
+    function renderAppMessages() {
+      const tbody = document.getElementById('app-messages-table');
+      if (!appMessages.length) {
+        tbody.innerHTML = '<tr><td colspan="6" style="color:#64748B">Aucun message. Créez une annonce, une promotion ou une nouveauté.</td></tr>';
+        return;
+      }
+      const kindLabels = { modal: 'Modale', bottomsheet: 'Bottom sheet', card: "Carte d'accueil" };
+      tbody.innerHTML = '';
+      appMessages.forEach(msg => {
+        const tr = document.createElement('tr');
+        const active = msg.isActive !== false;
+        tr.innerHTML = `
+          <td><span class="badge ${msg.kind === 'card' ? 'badge-get' : msg.kind === 'modal' ? 'badge-put' : 'badge-post'}">${kindLabels[msg.kind] || msg.kind}</span></td>
+          <td><strong>${escapeHtml(msg.title || '')}</strong><br><small style="color:#94A3B8">${escapeHtml((msg.body || '').slice(0, 90))}${(msg.body || '').length > 90 ? '…' : ''}</small></td>
+          <td>${msg.audience || 'all'}</td>
+          <td>${msg.priority || 0}</td>
+          <td><span class="badge ${active ? 'badge-certified' : 'badge-rejected'}">${active ? 'Actif' : 'Inactif'}</span></td>
+          <td>
+            <div style="display:flex; gap:6px; flex-wrap:wrap;">
+              <button class="btn btn-secondary" onclick="editMessage('${msg.id}')">Modifier</button>
+              <button class="btn btn-secondary" onclick="toggleMessage('${msg.id}', ${active ? 'false' : 'true'})">${active ? 'Désactiver' : 'Activer'}</button>
+              <button class="btn btn-danger" onclick="deleteMessage('${msg.id}')">Supprimer</button>
+            </div>
+          </td>`;
+        tbody.appendChild(tr);
+      });
+    }
+
+    function escapeHtml(value) {
+      return String(value).replace(/[&<>"']/g, ch => ({
+        '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
+      }[ch]));
+    }
+
+    function resetMessageForm() {
+      document.getElementById('msg-id').value = '';
+      document.getElementById('msg-kind').value = 'modal';
+      document.getElementById('msg-audience').value = 'all';
+      document.getElementById('msg-priority').value = '0';
+      document.getElementById('msg-title').value = '';
+      document.getElementById('msg-image').value = '';
+      document.getElementById('msg-cta-label').value = '';
+      document.getElementById('msg-cta-route').value = '';
+      document.getElementById('msg-body').value = '';
+      document.getElementById('msg-active').checked = true;
+      document.getElementById('msg-submit').innerText = 'Créer le message';
+    }
+
+    function editMessage(id) {
+      const msg = appMessages.find(m => m.id === id);
+      if (!msg) return;
+      document.getElementById('msg-id').value = msg.id;
+      document.getElementById('msg-kind').value = msg.kind || 'modal';
+      document.getElementById('msg-audience').value = msg.audience || 'all';
+      document.getElementById('msg-priority').value = msg.priority || 0;
+      document.getElementById('msg-title').value = msg.title || '';
+      document.getElementById('msg-image').value = msg.imageUrl || '';
+      document.getElementById('msg-cta-label').value = msg.ctaLabel || '';
+      document.getElementById('msg-cta-route').value = msg.ctaRoute || '';
+      document.getElementById('msg-body').value = msg.body || '';
+      document.getElementById('msg-active').checked = msg.isActive !== false;
+      document.getElementById('msg-submit').innerText = 'Enregistrer les modifications';
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+    }
+
+    async function saveMessage() {
+      const id = document.getElementById('msg-id').value;
+      const payload = {
+        kind: document.getElementById('msg-kind').value,
+        audience: document.getElementById('msg-audience').value,
+        priority: parseInt(document.getElementById('msg-priority').value, 10) || 0,
+        title: document.getElementById('msg-title').value.trim(),
+        body: document.getElementById('msg-body').value.trim(),
+        imageUrl: document.getElementById('msg-image').value.trim() || null,
+        ctaLabel: document.getElementById('msg-cta-label').value.trim() || null,
+        ctaRoute: document.getElementById('msg-cta-route').value.trim() || null,
+        isActive: document.getElementById('msg-active').checked,
+      };
+      if (!payload.title || !payload.body) {
+        return alert('Le titre et le contenu sont obligatoires.');
+      }
+      try {
+        const res = await fetch(
+          id ? `/api/v1/admin/app/messages/${id}` : '/api/v1/admin/app/messages',
+          {
+            method: id ? 'PUT' : 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify(payload),
+          }
+        );
+        const data = await res.json();
+        if (!res.ok) return alert(data.message || 'Erreur lors de l\'enregistrement');
+        resetMessageForm();
+        fetchAppMessages();
+      } catch (e) {
+        alert('Erreur réseau lors de l\'enregistrement du message');
+      }
+    }
+
+    async function toggleMessage(id, active) {
+      try {
+        await fetch(`/api/v1/admin/app/messages/${id}`, {
+          method: 'PUT',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ isActive: active }),
+        });
+        fetchAppMessages();
+      } catch (e) {
+        alert('Erreur lors de la mise à jour du message');
+      }
+    }
+
+    async function deleteMessage(id) {
+      if (!confirm('Supprimer définitivement ce message ?')) return;
+      try {
+        await fetch(`/api/v1/admin/app/messages/${id}`, { method: 'DELETE' });
+        fetchAppMessages();
+      } catch (e) {
+        alert('Erreur lors de la suppression');
       }
     }
 

@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:flutter/foundation.dart';
+import 'package:flutter_app_badger/flutter_app_badger.dart';
 
 import '../repositories/notification_repository.dart';
 
@@ -67,5 +68,26 @@ class NotificationCenter extends ChangeNotifier {
     if (normalized == _unreadCount) return;
     _unreadCount = normalized;
     notifyListeners();
+    _syncLauncherBadge(normalized);
+  }
+
+  /// Mirrors the unread count on the installed app icon. Supported launchers
+  /// only; failures (unsupported device, missing permission) are silent.
+  Future<void> _syncLauncherBadge(int count) async {
+    if (kIsWeb) return;
+    if (defaultTargetPlatform != TargetPlatform.android &&
+        defaultTargetPlatform != TargetPlatform.iOS) {
+      return;
+    }
+    try {
+      if (!await FlutterAppBadger.isAppBadgeSupported()) return;
+      if (count <= 0) {
+        await FlutterAppBadger.removeBadge();
+      } else {
+        await FlutterAppBadger.updateBadgeCount(count);
+      }
+    } catch (e) {
+      debugPrint('Launcher badge unavailable: $e');
+    }
   }
 }

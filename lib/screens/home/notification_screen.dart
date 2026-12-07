@@ -148,6 +148,7 @@ class _NotifCard extends StatelessWidget {
     'visit_confirmed': Icons.calendar_today_rounded,
     'visit_cancelled': Icons.event_busy_rounded,
     'new_message': Icons.message_rounded,
+    'new_listing': Icons.home_work_rounded,
     'listing_certified': Icons.verified_rounded,
     'review_received': Icons.star_rounded,
     'system': Icons.info_rounded,
@@ -159,6 +160,7 @@ class _NotifCard extends StatelessWidget {
     'visit_confirmed': FlexColors.info,
     'visit_cancelled': FlexColors.error,
     'new_message': FlexColors.primary500,
+    'new_listing': FlexColors.primary500,
     'listing_certified': FlexColors.success,
     'review_received': FlexColors.warning,
     'system': FlexColors.neutral400,
@@ -169,6 +171,7 @@ class _NotifCard extends StatelessWidget {
     final icon = _typeIcons[notif.type] ?? Icons.notifications_rounded;
     final color = _typeColors[notif.type] ?? FlexColors.neutral400;
     final isUnread = !notif.isRead;
+    final route = NotificationRoutes.routeFor(notif.type, notif.refId);
 
     return GestureDetector(
       onTap: onTap,
@@ -205,8 +208,45 @@ class _NotifCard extends StatelessWidget {
                   ),
                   const SizedBox(height: 4),
                   Text(notif.body, style: FlexTextStyles.caption.copyWith(color: FlexColors.neutral500)),
-                  const SizedBox(height: 4),
-                  Text(_timeAgo(notif.createdAt), style: const TextStyle(fontSize: 10, color: FlexColors.neutral400)),
+                  const SizedBox(height: 6),
+                  Row(
+                    children: [
+                      Text(
+                        _timeAgo(notif.createdAt),
+                        style: const TextStyle(
+                          fontSize: 10,
+                          color: FlexColors.neutral400,
+                        ),
+                      ),
+                      const Spacer(),
+                      if (route != null)
+                        SizedBox(
+                          height: 30,
+                          child: TextButton(
+                            style: TextButton.styleFrom(
+                              padding: const EdgeInsets.symmetric(horizontal: 10),
+                              backgroundColor: color.withValues(alpha: 0.1),
+                              foregroundColor: color,
+                              shape: RoundedRectangleBorder(
+                                borderRadius: BorderRadius.circular(999),
+                              ),
+                              minimumSize: const Size(0, 30),
+                              tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                            ),
+                            onPressed: onTap,
+                            child: Text(
+                              notif.type == 'new_listing'
+                                  ? 'Voir le logement'
+                                  : 'Voir',
+                              style: const TextStyle(
+                                fontSize: 11.5,
+                                fontWeight: FontWeight.w600,
+                              ),
+                            ),
+                          ),
+                        ),
+                    ],
+                  ),
                 ],
               ),
             ),

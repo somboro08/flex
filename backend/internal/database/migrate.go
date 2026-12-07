@@ -149,6 +149,7 @@ func detectSchemaVersion(sqlDB *sql.DB) (uint, error) {
 		{8, func() (bool, error) { return columnIsNullable(sqlDB, "users", "telephone") }},
 		{9, func() (bool, error) { return columnExists(sqlDB, "users", "google_sub") }},
 		{10, func() (bool, error) { return tableExists(sqlDB, "device_tokens") }},
+		{11, func() (bool, error) { return tableExists(sqlDB, "app_messages") }},
 	}
 
 	for _, c := range checks {

@@ -139,7 +139,7 @@ func (p *PushService) Enabled() bool {
 }
 
 // Send delivers one notification to one device token.
-func (p *PushService) Send(ctx context.Context, token, title, body string, data map[string]string) error {
+func (p *PushService) Send(ctx context.Context, token, title, body string, badge int, data map[string]string) error {
 	if !p.Enabled() {
 		return nil
 	}
@@ -151,7 +151,7 @@ func (p *PushService) Send(ctx context.Context, token, title, body string, data 
 			return err
 		}
 
-		lastErr = p.sendOnce(ctx, accessToken, token, title, body, data)
+		lastErr = p.sendOnce(ctx, accessToken, token, title, body, badge, data)
 		if lastErr == nil {
 			return nil
 		}
@@ -178,8 +178,23 @@ func isPushError(err error, target **PushError) bool {
 func (p *PushService) sendOnce(
 	ctx context.Context,
 	accessToken, token, title, body string,
+	badge int,
 	data map[string]string,
 ) error {
+	androidNotification := map[string]interface{}{
+		"channel_id": "flex_default",
+		"sound":      "default",
+	}
+	if badge > 0 {
+		// Launchers that support badging show this count on the app icon.
+		androidNotification["notification_count"] = badge
+	}
+
+	aps := map[string]interface{}{"sound": "default"}
+	if badge > 0 {
+		aps["badge"] = badge
+	}
+
 	message := map[string]interface{}{
 		"message": map[string]interface{}{
 			// The Flutter plugin now exposes the Firebase Installation ID
@@ -193,15 +208,12 @@ func (p *PushService) sendOnce(
 			},
 			"data": data,
 			"android": map[string]interface{}{
-				"priority": "high",
-				"notification": map[string]string{
-					"channel_id": "flex_default",
-					"sound":      "default",
-				},
+				"priority":     "high",
+				"notification": androidNotification,
 			},
 			"apns": map[string]interface{}{
 				"payload": map[string]interface{}{
-					"aps": map[string]string{"sound": "default"},
+					"aps": aps,
 				},
 			},
 		},

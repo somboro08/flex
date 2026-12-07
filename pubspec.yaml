@@ -48,6 +48,7 @@ dependencies:
   google_sign_in: ^6.2.2
   firebase_core: ^5.1.0
   firebase_messaging: ^17.0.1
+  flutter_app_badger: ^1.5.0
 
 dev_dependencies:
   flutter_test:
