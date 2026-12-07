@@ -46,12 +46,18 @@ cp .env.example .env
 # Installer les dépendances
 go mod tidy
 
-# Lancer les migrations
+# Lancer les migrations (optionnel : le serveur les applique aussi au démarrage)
 go run ./cmd/migrate up
 
 # Démarrer le serveur
 go run ./cmd/server
 ```
+
+> En production, Render lance directement le binaire `./app`. Les migrations
+> embarquées sont donc appliquées automatiquement au démarrage. Si la table
+> `schema_migrations` est absente mais que le schéma existe déjà, le serveur
+> enregistre automatiquement la version détectée avant d'appliquer les
+> migrations manquantes.
 
 Pour lancer le frontend Flutter avec l'API locale :
 
