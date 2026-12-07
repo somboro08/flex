@@ -31,6 +31,16 @@ func main() {
 		log.Fatal().Err(err).Msg("Failed to connect to database")
 	}
 
+	// Render starts ./app directly, so migrations run here. A failure is
+	// logged but does not prevent the API from starting.
+	sqlDB, err := db.DB()
+	if err != nil {
+		log.Fatal().Err(err).Msg("Failed to get database handle")
+	}
+	if err := database.Migrate(sqlDB, cfg.Database.URL); err != nil {
+		log.Error().Err(err).Msg("Database migrations failed; the API will start with the current schema")
+	}
+
 	rdb, err := database.NewRedis(cfg.Redis)
 	if err != nil {
 		log.Warn().Err(err).Msg("Redis not available, continuing without it")
