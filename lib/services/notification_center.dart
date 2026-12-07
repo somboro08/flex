@@ -1,9 +1,9 @@
 import 'dart:async';
 
 import 'package:flutter/foundation.dart';
-import 'package:app_badge_plus/app_badge_plus.dart';
 
 import '../repositories/notification_repository.dart';
+import 'launcher_badge.dart';
 
 /// Holds the unread notification count shared by the home bell, the
 /// notification screen and push messages.
@@ -73,17 +73,5 @@ class NotificationCenter extends ChangeNotifier {
 
   /// Mirrors the unread count on the installed app icon. Supported launchers
   /// only; failures (unsupported device, missing permission) are silent.
-  Future<void> _syncLauncherBadge(int count) async {
-    if (kIsWeb) return;
-    if (defaultTargetPlatform != TargetPlatform.android &&
-        defaultTargetPlatform != TargetPlatform.iOS) {
-      return;
-    }
-    try {
-      if (!await AppBadgePlus.isSupported()) return;
-      await AppBadgePlus.updateBadge(count <= 0 ? 0 : count);
-    } catch (e) {
-      debugPrint('Launcher badge unavailable: $e');
-    }
-  }
+  Future<void> _syncLauncherBadge(int count) => LauncherBadge.setCount(count);
 }

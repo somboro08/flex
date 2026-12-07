@@ -75,3 +75,9 @@ android {
 flutter {
     source = "../.."
 }
+
+dependencies {
+    // Numeric launcher badge support across OEM launchers (Samsung, Xiaomi,
+    // Huawei, ...). Pure Java AAR, no Gradle namespace requirements.
+    implementation("me.leolin:ShortcutBadger:1.1.22@aar")
+}

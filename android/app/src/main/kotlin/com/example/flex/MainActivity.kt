@@ -8,6 +8,7 @@ import android.os.Bundle
 import io.flutter.embedding.android.FlutterActivity
 import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.plugin.common.MethodChannel
+import me.leolin.shortcutbadger.ShortcutBadger
 import java.security.MessageDigest
 
 class MainActivity : FlutterActivity() {
@@ -43,6 +44,32 @@ class MainActivity : FlutterActivity() {
                     result.success(androidDiagnostics())
                 } else {
                     result.notImplemented()
+                }
+            }
+
+        // Launcher badge, driven by the unread notification count. Kept in the
+        // app instead of a third-party plugin so the Gradle build stays
+        // compatible with AGP 8 without extra plugin-specific configuration.
+        MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "flex/badge")
+            .setMethodCallHandler { call, result ->
+                when (call.method) {
+                    "isSupported" -> result.success(
+                        ShortcutBadger.isBadgeCounterSupported(applicationContext),
+                    )
+                    "updateBadge" -> {
+                        val count = call.argument<Int>("count") ?: 0
+                        val ok = try {
+                            if (count <= 0) {
+                                ShortcutBadger.removeCount(applicationContext)
+                            } else {
+                                ShortcutBadger.applyCount(applicationContext, count)
+                            }
+                        } catch (e: Exception) {
+                            false
+                        }
+                        result.success(ok)
+                    }
+                    else -> result.notImplemented()
                 }
             }
     }
