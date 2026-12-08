@@ -16,7 +16,8 @@ import (
 	"github.com/somboro08/flex-api/internal/config"
 )
 
-const resendAPIURL = "https://api.resend.com/emails"
+// resendAPIURL is a variable so tests can point the client at a local server.
+var resendAPIURL = "https://api.resend.com/emails"
 
 type EmailService struct {
 	cfg    config.EmailConfig
