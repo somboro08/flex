@@ -610,18 +610,7 @@ func (s *AuthService) SendOTP(ctx context.Context, identifier, purpose string) (
 // the underlying services log the code and return nil (development mode).
 func (s *AuthService) deliverOTP(identifier, purpose, code string) error {
 	if strings.Contains(identifier, "@") {
-		subject := "Votre code de vérification Flex"
-		body := fmt.Sprintf("Votre code Flex est %s. Il expire dans %d minutes.", code, otpExpiryMinutes)
-		if purpose == "password_reset" {
-			subject = "Réinitialisation de votre mot de passe Flex"
-			body = fmt.Sprintf("Votre code de réinitialisation Flex est %s. Il expire dans %d minutes.", code, otpExpiryMinutes)
-		}
-
-		if err := s.emailSvc.Send(EmailMessage{
-			To:      []string{identifier},
-			Subject: subject,
-			Body:    body,
-		}); err != nil {
+		if err := s.emailSvc.SendOTPEmail(identifier, code, purpose); err != nil {
 			return fmt.Errorf("failed to send OTP email: %w", err)
 		}
 		return nil

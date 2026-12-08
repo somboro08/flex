@@ -257,21 +257,38 @@ func emailLayout(title, content string) string {
 </html>`, title, content)
 }
 
-func (s *EmailService) SendVerificationEmail(to, code string) error {
-	body := emailLayout("Vérification de votre compte", fmt.Sprintf(`
-		<p>Voici votre code de vérification Flex :</p>
+// SendOTPEmail sends a branded one-time-code email. The purpose selects the
+// wording so verification and password reset share the same template.
+func (s *EmailService) SendOTPEmail(to, code, purpose string) error {
+	title := "Vérification de votre compte"
+	subject := "Flex - Vérification de votre compte"
+	intro := "Voici votre code de vérification Flex :"
+
+	if purpose == "password_reset" {
+		title = "Réinitialisation de votre mot de passe"
+		subject = "Flex - Réinitialisation de votre mot de passe"
+		intro = "Voici votre code de réinitialisation Flex :"
+	}
+
+	body := emailLayout(title, fmt.Sprintf(`
+		<p>%s</p>
 		<p style="margin:24px 0;text-align:center;">
 			<span style="display:inline-block;padding:14px 24px;border-radius:12px;background:#eef2ff;font-size:28px;font-weight:800;letter-spacing:8px;color:#3730a3;">%s</span>
 		</p>
-		<p>Ce code expire dans 10 minutes. Si vous n'êtes pas à l'origine de cette demande, ignorez cet email.</p>
-	`, code))
+		<p>Ce code expire dans %d minutes. Si vous n'êtes pas à l'origine de cette demande, ignorez cet email.</p>
+	`, intro, code, otpExpiryMinutes))
 
 	return s.Send(EmailMessage{
 		To:      []string{to},
-		Subject: "Flex - Vérification de votre compte",
+		Subject: subject,
 		Body:    body,
 		IsHTML:  true,
 	})
+}
+
+// SendVerificationEmail is kept as a convenience alias for account verification.
+func (s *EmailService) SendVerificationEmail(to, code string) error {
+	return s.SendOTPEmail(to, code, "verification")
 }
 
 func (s *EmailService) SendWelcomeEmail(to, prenom string) error {
