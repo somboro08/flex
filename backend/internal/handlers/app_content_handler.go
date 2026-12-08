@@ -10,17 +10,19 @@ import (
 	"github.com/somboro08/flex-api/internal/middleware"
 	"github.com/somboro08/flex-api/internal/models"
 	"github.com/somboro08/flex-api/internal/repository"
+	"github.com/somboro08/flex-api/internal/services"
 	"github.com/somboro08/flex-api/pkg/response"
 )
 
 const appControlKey = "app_control"
 
 type AppContentHandler struct {
-	repo *repository.AppContentRepository
+	repo  *repository.AppContentRepository
+	email *services.EmailService
 }
 
-func NewAppContentHandler(repo *repository.AppContentRepository) *AppContentHandler {
-	return &AppContentHandler{repo: repo}
+func NewAppContentHandler(repo *repository.AppContentRepository, email *services.EmailService) *AppContentHandler {
+	return &AppContentHandler{repo: repo, email: email}
 }
 
 // GetConfig is public and returns the remote control state plus the in-app
@@ -42,6 +44,34 @@ func (h *AppContentHandler) GetConfig(c *gin.Context) {
 		"control":  control,
 		"messages": messages,
 	})
+}
+
+// EmailStatus reports which transactional email provider is active without
+// exposing credentials. Useful to confirm the Render environment variables.
+func (h *AppContentHandler) EmailStatus(c *gin.Context) {
+	status := gin.H{
+		"provider":         "none",
+		"resendConfigured": false,
+		"smtpConfigured":   false,
+		"from":             "",
+	}
+	if h.email != nil {
+		resend := h.email.ResendConfigured()
+		smtp := h.email.SMTPConfigured()
+		provider := "none"
+		if resend {
+			provider = "resend"
+		} else if smtp {
+			provider = "smtp"
+		}
+		status = gin.H{
+			"provider":         provider,
+			"resendConfigured": resend,
+			"smtpConfigured":   smtp,
+			"from":             h.email.FromAddress(),
+		}
+	}
+	response.OK(c, "Statut email", status)
 }
 
 // ---- Admin: in-app messages -------------------------------------------

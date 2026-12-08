@@ -269,6 +269,14 @@
     <div id="tab-app" style="display: none;">
       <div class="panel">
         <div class="panel-header">
+          <div class="panel-title">📧 Emails transactionnels</div>
+          <button class="btn btn-secondary" onclick="fetchEmailStatus()">Vérifier</button>
+        </div>
+        <div id="email-status" style="font-size:0.9rem;color:var(--text-muted)">Vérification du fournisseur…</div>
+      </div>
+
+      <div class="panel">
+        <div class="panel-header">
           <div class="panel-title">🎛️ Contrôle à distance de l'application</div>
           <button class="btn btn-secondary" onclick="fetchControl()">Rafraîchir</button>
         </div>
@@ -422,7 +430,7 @@
       event.target.classList.add('active');
 
       if (tab === 'identity') fetchIdentities();
-      if (tab === 'app') { fetchControl(); fetchAppMessages(); }
+      if (tab === 'app') { fetchControl(); fetchAppMessages(); fetchEmailStatus(); }
     }
 
     async function fetchData() {
@@ -531,6 +539,27 @@
 
     // ── Remote app control & in-app messages ─────────────────────────────
     let appMessages = [];
+
+    async function fetchEmailStatus() {
+      const el = document.getElementById('email-status');
+      if (!el) return;
+      try {
+        const res = await fetch('/api/v1/admin/email/status');
+        const data = await res.json();
+        const d = data.data || {};
+        const label = d.provider === 'resend'
+          ? 'Resend (API)'
+          : d.provider === 'smtp'
+            ? 'SMTP (fallback)'
+            : 'Non configuré';
+        el.innerHTML = `Fournisseur actif : <strong>${label}</strong><br>` +
+          `Expéditeur : <code>${d.from || '—'}</code>`;
+        el.style.color = d.provider === 'none' ? 'var(--danger)' : 'var(--success)';
+      } catch (e) {
+        el.innerText = 'Erreur réseau lors de la vérification';
+        el.style.color = 'var(--danger)';
+      }
+    }
 
     async function fetchControl() {
       try {

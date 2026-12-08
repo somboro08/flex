@@ -39,6 +39,21 @@ type EmailMessage struct {
 	IsHTML  bool
 }
 
+// ResendConfigured reports whether a Resend API key is present.
+func (s *EmailService) ResendConfigured() bool {
+	return strings.TrimSpace(s.cfg.ResendAPIKey) != ""
+}
+
+// SMTPConfigured reports whether the SMTP fallback has all required values.
+func (s *EmailService) SMTPConfigured() bool {
+	return s.cfg.SMTPHost != "" && s.cfg.Username != "" && s.cfg.Password != ""
+}
+
+// FromAddress returns the configured sender address.
+func (s *EmailService) FromAddress() string {
+	return strings.TrimSpace(s.cfg.FromAddress)
+}
+
 // Send delivers an email. When a Resend API key is configured it is tried
 // first; if that fails (or no key is set) the SMTP sender is used as a
 // fallback so a Resend outage never blocks account flows.
@@ -48,7 +63,7 @@ func (s *EmailService) Send(msg EmailMessage) error {
 	}
 
 	var resendErr error
-	if strings.TrimSpace(s.cfg.ResendAPIKey) != "" {
+	if s.ResendConfigured() {
 		if err := s.sendViaResend(msg); err == nil {
 			log.Info().
 				Strs("to", msg.To).
@@ -65,8 +80,7 @@ func (s *EmailService) Send(msg EmailMessage) error {
 		}
 	}
 
-	smtpConfigured := s.cfg.SMTPHost != "" && s.cfg.Username != "" && s.cfg.Password != ""
-	if smtpConfigured {
+	if s.SMTPConfigured() {
 		if err := s.sendViaSMTP(msg); err == nil {
 			return nil
 		} else if resendErr != nil {
@@ -85,7 +99,7 @@ func (s *EmailService) Send(msg EmailMessage) error {
 }
 
 func (s *EmailService) sendViaResend(msg EmailMessage) error {
-	from := strings.TrimSpace(s.cfg.FromAddress)
+	from := s.FromAddress()
 	if from == "" {
 		return fmt.Errorf("EMAIL_FROM is not set; Resend requires a verified sender")
 	}
@@ -129,17 +143,18 @@ func (s *EmailService) sendViaResend(msg EmailMessage) error {
 }
 
 func (s *EmailService) sendViaSMTP(msg EmailMessage) error {
-	if s.cfg.SMTPHost == "" || s.cfg.Username == "" || s.cfg.Password == "" {
+	if !s.SMTPConfigured() {
 		return fmt.Errorf("SMTP is not configured")
 	}
-	if strings.TrimSpace(s.cfg.FromAddress) == "" {
+	from := s.FromAddress()
+	if from == "" {
 		return fmt.Errorf("EMAIL_FROM is not set")
 	}
 
 	auth := smtp.PlainAuth("", s.cfg.Username, s.cfg.Password, s.cfg.SMTPHost)
 
 	headers := make(map[string]string)
-	headers["From"] = s.cfg.FromAddress
+	headers["From"] = from
 	headers["To"] = strings.Join(msg.To, ", ")
 	headers["Subject"] = msg.Subject
 	headers["MIME-Version"] = "1.0"
@@ -199,7 +214,7 @@ func (s *EmailService) sendViaSMTP(msg EmailMessage) error {
 		return fmt.Errorf("SMTP auth failed: %w", err)
 	}
 
-	if err := client.Mail(s.cfg.FromAddress); err != nil {
+	if err := client.Mail(from); err != nil {
 		return fmt.Errorf("failed to set sender: %w", err)
 	}
 

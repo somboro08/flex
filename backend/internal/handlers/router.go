@@ -75,7 +75,7 @@ func NewHandlers(db *gorm.DB, redis *redis.Client, cfg *config.Config) *Handlers
 	uploadHandler := NewUploadHandler("./uploads", cfg.Cloudinary)
 	wsHandler := NewWSHandler()
 	adminHandler := NewAdminHandler(userRepo, listingRepo, bookingRepo, auditRepo, notifier)
-	appContentHandler := NewAppContentHandler(appContentRepo)
+	appContentHandler := NewAppContentHandler(appContentRepo, emailSvc)
 
 	return &Handlers{
 		Auth:         authHandler,
@@ -141,6 +141,9 @@ func SetupRouter(h *Handlers, cfg *config.Config, db *gorm.DB, rdb *redis.Client
 		v1.DELETE("/admin/app/messages/:id", h.AppContent.DeleteMessage)
 		v1.GET("/admin/app/control", h.AppContent.GetControl)
 		v1.PUT("/admin/app/control", h.AppContent.UpdateControl)
+
+		// Admin: transactional email provider status (no credentials exposed)
+		v1.GET("/admin/email/status", h.AppContent.EmailStatus)
 
 		// Auth (no auth required)
 		auth := v1.Group("/auth")
