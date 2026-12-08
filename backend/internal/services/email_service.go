@@ -65,13 +65,22 @@ func (s *EmailService) Send(msg EmailMessage) error {
 		}
 	}
 
-	if err := s.sendViaSMTP(msg); err != nil {
-		if resendErr != nil {
+	smtpConfigured := s.cfg.SMTPHost != "" && s.cfg.Username != "" && s.cfg.Password != ""
+	if smtpConfigured {
+		if err := s.sendViaSMTP(msg); err == nil {
+			return nil
+		} else if resendErr != nil {
 			return fmt.Errorf("email delivery failed (resend: %v; smtp: %w)", resendErr, err)
+		} else {
+			return err
 		}
-		return err
 	}
 
+	if resendErr != nil {
+		return fmt.Errorf("resend delivery failed and SMTP is not configured: %w", resendErr)
+	}
+
+	log.Warn().Msg("email not sent: neither Resend nor SMTP is configured")
 	return nil
 }
 
@@ -121,8 +130,7 @@ func (s *EmailService) sendViaResend(msg EmailMessage) error {
 
 func (s *EmailService) sendViaSMTP(msg EmailMessage) error {
 	if s.cfg.SMTPHost == "" || s.cfg.Username == "" || s.cfg.Password == "" {
-		log.Warn().Msg("SMTP not configured, skipping email")
-		return nil
+		return fmt.Errorf("SMTP is not configured")
 	}
 	if strings.TrimSpace(s.cfg.FromAddress) == "" {
 		return fmt.Errorf("EMAIL_FROM is not set")
