@@ -64,7 +64,6 @@ class PushNotificationService {
     void Function(String title, String body, String route)? onForegroundMessage,
   }) async {
     if (_initialized || !FirebaseConfig.enabled || !_supported) return;
-    _initialized = true;
     _onOpen = onOpen;
 
     // Release the device token while the JWT is still available on sign out.
@@ -72,6 +71,10 @@ class PushNotificationService {
 
     try {
       await Firebase.initializeApp();
+      // Mark initialized only after Firebase itself is ready. If initialization
+      // fails (for example, a temporarily unavailable configuration), a later
+      // login/startup sync can retry instead of being permanently blocked.
+      _initialized = true;
 
       final messaging = FirebaseMessaging.instance;
       final settings = await messaging.requestPermission(
@@ -91,14 +94,19 @@ class PushNotificationService {
       );
 
       // The Firebase Installation ID is the modern direct-send target.
-      messaging.onRegistered.listen((fid) {
-        _installationId = fid;
-        final completer = _registrationCompleter;
-        if (completer != null && !completer.isCompleted) {
-          completer.complete(fid);
-        }
-        _registerIfLoggedIn();
-      });
+      messaging.onRegistered.listen(
+        (fid) {
+          _installationId = fid;
+          final completer = _registrationCompleter;
+          if (completer != null && !completer.isCompleted) {
+            completer.complete(fid);
+          }
+          _registerIfLoggedIn();
+        },
+        onError: (Object error, StackTrace stackTrace) {
+          debugPrint('FCM installation registration failed: $error');
+        },
+      );
 
       await _ensureRegistered(messaging);
 
