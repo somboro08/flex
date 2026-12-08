@@ -1,9 +1,13 @@
 package services
 
 import (
+	"bytes"
 	"crypto/tls"
+	"encoding/json"
 	"fmt"
+	"io"
 	"net"
+	"net/http"
 	"net/smtp"
 	"strings"
 	"time"
@@ -12,12 +16,20 @@ import (
 	"github.com/somboro08/flex-api/internal/config"
 )
 
+const resendAPIURL = "https://api.resend.com/emails"
+
 type EmailService struct {
-	cfg config.EmailConfig
+	cfg    config.EmailConfig
+	client *http.Client
 }
 
 func NewEmailService(cfg config.EmailConfig) *EmailService {
-	return &EmailService{cfg: cfg}
+	return &EmailService{
+		cfg: cfg,
+		client: &http.Client{
+			Timeout: 15 * time.Second,
+		},
+	}
 }
 
 type EmailMessage struct {
@@ -27,10 +39,93 @@ type EmailMessage struct {
 	IsHTML  bool
 }
 
+// Send delivers an email. When a Resend API key is configured it is tried
+// first; if that fails (or no key is set) the SMTP sender is used as a
+// fallback so a Resend outage never blocks account flows.
 func (s *EmailService) Send(msg EmailMessage) error {
+	if len(msg.To) == 0 {
+		return fmt.Errorf("email: no recipients")
+	}
+
+	var resendErr error
+	if strings.TrimSpace(s.cfg.ResendAPIKey) != "" {
+		if err := s.sendViaResend(msg); err == nil {
+			log.Info().
+				Strs("to", msg.To).
+				Str("subject", msg.Subject).
+				Str("provider", "resend").
+				Msg("email sent")
+			return nil
+		} else {
+			resendErr = err
+			log.Warn().
+				Err(err).
+				Strs("to", msg.To).
+				Msg("Resend delivery failed, falling back to SMTP")
+		}
+	}
+
+	if err := s.sendViaSMTP(msg); err != nil {
+		if resendErr != nil {
+			return fmt.Errorf("email delivery failed (resend: %v; smtp: %w)", resendErr, err)
+		}
+		return err
+	}
+
+	return nil
+}
+
+func (s *EmailService) sendViaResend(msg EmailMessage) error {
+	from := strings.TrimSpace(s.cfg.FromAddress)
+	if from == "" {
+		return fmt.Errorf("EMAIL_FROM is not set; Resend requires a verified sender")
+	}
+
+	payload := map[string]any{
+		"from":    from,
+		"to":      msg.To,
+		"subject": msg.Subject,
+	}
+	if msg.IsHTML {
+		payload["html"] = msg.Body
+	} else {
+		payload["text"] = msg.Body
+	}
+
+	raw, err := json.Marshal(payload)
+	if err != nil {
+		return fmt.Errorf("encode resend payload: %w", err)
+	}
+
+	req, err := http.NewRequest(http.MethodPost, resendAPIURL, bytes.NewReader(raw))
+	if err != nil {
+		return fmt.Errorf("build resend request: %w", err)
+	}
+	req.Header.Set("Authorization", "Bearer "+strings.TrimSpace(s.cfg.ResendAPIKey))
+	req.Header.Set("Content-Type", "application/json")
+	req.Header.Set("Accept", "application/json")
+
+	resp, err := s.client.Do(req)
+	if err != nil {
+		return fmt.Errorf("resend request: %w", err)
+	}
+	defer resp.Body.Close()
+
+	body, _ := io.ReadAll(io.LimitReader(resp.Body, 4096))
+	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
+		return fmt.Errorf("resend API returned %d: %s", resp.StatusCode, strings.TrimSpace(string(body)))
+	}
+
+	return nil
+}
+
+func (s *EmailService) sendViaSMTP(msg EmailMessage) error {
 	if s.cfg.SMTPHost == "" || s.cfg.Username == "" || s.cfg.Password == "" {
 		log.Warn().Msg("SMTP not configured, skipping email")
 		return nil
+	}
+	if strings.TrimSpace(s.cfg.FromAddress) == "" {
+		return fmt.Errorf("EMAIL_FROM is not set")
 	}
 
 	auth := smtp.PlainAuth("", s.cfg.Username, s.cfg.Password, s.cfg.SMTPHost)
@@ -54,7 +149,7 @@ func (s *EmailService) Send(msg EmailMessage) error {
 	emailBody.WriteString("\r\n")
 	emailBody.WriteString(msg.Body)
 
-	addr := fmt.Sprintf("%s:%d", s.cfg.SMTPHost, s.cfg.SMTPPort)
+	addr := net.JoinHostPort(s.cfg.SMTPHost, fmt.Sprintf("%d", s.cfg.SMTPPort))
 
 	dialer := &net.Dialer{Timeout: 10 * time.Second}
 	conn, err := dialer.Dial("tcp", addr)
@@ -111,8 +206,7 @@ func (s *EmailService) Send(msg EmailMessage) error {
 		return fmt.Errorf("failed to start data: %w", err)
 	}
 
-	_, err = w.Write([]byte(emailBody.String()))
-	if err != nil {
+	if _, err := w.Write([]byte(emailBody.String())); err != nil {
 		return fmt.Errorf("failed to write email body: %w", err)
 	}
 
@@ -122,16 +216,47 @@ func (s *EmailService) Send(msg EmailMessage) error {
 
 	client.Quit()
 
-	log.Info().Strs("to", msg.To).Str("subject", msg.Subject).Msg("email sent")
+	log.Info().
+		Strs("to", msg.To).
+		Str("subject", msg.Subject).
+		Str("provider", "smtp").
+		Msg("email sent")
 	return nil
 }
 
+// emailLayout wraps transactional content in a simple branded HTML shell.
+func emailLayout(title, content string) string {
+	return fmt.Sprintf(`<!doctype html>
+<html lang="fr">
+  <body style="margin:0;padding:0;background:#f4f5f7;font-family:-apple-system,Segoe UI,Roboto,Helvetica,Arial,sans-serif;">
+    <table role="presentation" width="100%%" cellpadding="0" cellspacing="0" style="padding:32px 16px;">
+      <tr><td align="center">
+        <table role="presentation" width="100%%" cellpadding="0" cellspacing="0" style="max-width:520px;background:#ffffff;border-radius:16px;overflow:hidden;box-shadow:0 8px 30px rgba(0,0,0,0.06);">
+          <tr><td style="background:#0f172a;padding:24px 32px;">
+            <span style="font-size:22px;font-weight:800;letter-spacing:3px;color:#ffffff;">FLEX</span>
+          </td></tr>
+          <tr><td style="padding:32px;">
+            <h1 style="margin:0 0 16px;font-size:20px;color:#0f172a;">%s</h1>
+            <div style="font-size:15px;line-height:1.6;color:#334155;">%s</div>
+          </td></tr>
+          <tr><td style="padding:20px 32px;background:#f8fafc;font-size:12px;color:#94a3b8;">
+            Flex — Réservation de logements certifiés en Afrique de l'Ouest.
+          </td></tr>
+        </table>
+      </td></tr>
+    </table>
+  </body>
+</html>`, title, content)
+}
+
 func (s *EmailService) SendVerificationEmail(to, code string) error {
-	body := fmt.Sprintf(`
-		<h2>Vérification Flex</h2>
-		<p>Votre code de vérification : <strong>%s</strong></p>
-		<p>Ce code expire dans 10 minutes.</p>
-	`, code)
+	body := emailLayout("Vérification de votre compte", fmt.Sprintf(`
+		<p>Voici votre code de vérification Flex :</p>
+		<p style="margin:24px 0;text-align:center;">
+			<span style="display:inline-block;padding:14px 24px;border-radius:12px;background:#eef2ff;font-size:28px;font-weight:800;letter-spacing:8px;color:#3730a3;">%s</span>
+		</p>
+		<p>Ce code expire dans 10 minutes. Si vous n'êtes pas à l'origine de cette demande, ignorez cet email.</p>
+	`, code))
 
 	return s.Send(EmailMessage{
 		To:      []string{to},
@@ -142,12 +267,12 @@ func (s *EmailService) SendVerificationEmail(to, code string) error {
 }
 
 func (s *EmailService) SendWelcomeEmail(to, prenom string) error {
-	body := fmt.Sprintf(`
-		<h2>Bienvenue sur Flex !</h2>
+	body := emailLayout("Bienvenue sur Flex !", fmt.Sprintf(`
 		<p>Bonjour %s,</p>
 		<p>Votre compte a été créé avec succès.</p>
 		<p>Vous pouvez maintenant réserver des logements certifiés partout en Afrique de l'Ouest.</p>
-	`, prenom)
+		<p>À très vite sur Flex.</p>
+	`, prenom))
 
 	return s.Send(EmailMessage{
 		To:      []string{to},

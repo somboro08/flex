@@ -58,6 +58,10 @@ type EmailConfig struct {
 	Username    string
 	Password    string
 	FromAddress string
+	// Resend API key (https://resend.com). When set, emails are sent via
+	// the Resend API (https://resend.com/docs/api) instead of SMTP.
+	// If both Resend key and SMTP are configured, Resend takes priority.
+	ResendAPIKey string
 }
 
 type SMSConfig struct {
@@ -134,11 +138,12 @@ func Load() (*Config, error) {
 		},
 		JWT: parseJWTConfig(v),
 		Email: EmailConfig{
-			SMTPHost:    v.GetString("SMTP_HOST"),
-			SMTPPort:    v.GetInt("SMTP_PORT"),
-			Username:    v.GetString("SMTP_USERNAME"),
-			Password:    v.GetString("SMTP_PASSWORD"),
-			FromAddress: v.GetString("EMAIL_FROM"),
+			SMTPHost:     v.GetString("SMTP_HOST"),
+			SMTPPort:     v.GetInt("SMTP_PORT"),
+			Username:     v.GetString("SMTP_USERNAME"),
+			Password:     v.GetString("SMTP_PASSWORD"),
+			FromAddress:  v.GetString("EMAIL_FROM"),
+			ResendAPIKey: v.GetString("RESEND_API_KEY"),
 		},
 		SMS: SMSConfig{
 			TwilioAccountSID: v.GetString("TWILIO_ACCOUNT_SID"),
