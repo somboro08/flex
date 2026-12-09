@@ -107,31 +107,32 @@ class MainActivity : FlutterActivity() {
 
         // System-tray notifications that FCM does not display by itself (the
         // app is in the foreground) plus the real notification permission.
-        notificationsChannel =
+        val notifChannel =
             MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "flex/notifications")
-                .setMethodCallHandler { call, result ->
-                    when (call.method) {
-                        "show" -> {
-                            val title = call.argument<String>("title") ?: "Flex"
-                            val body = call.argument<String>("body") ?: ""
-                            val route = call.argument<String>("route")
-                            result.success(showNotification(title, body, route))
-                        }
-                        "areNotificationsEnabled" ->
-                            result.success(areNotificationsEnabled())
-                        "openSettings" -> {
-                            openNotificationSettings()
-                            result.success(null)
-                        }
-                        "consumeLaunchRoute" -> {
-                            val route = pendingRoute
-                            pendingRoute = null
-                            intent?.removeExtra(EXTRA_ROUTE)
-                            result.success(route)
-                        }
-                        else -> result.notImplemented()
-                    }
+        notificationsChannel = notifChannel
+        notifChannel.setMethodCallHandler { call, result ->
+            when (call.method) {
+                "show" -> {
+                    val title = call.argument<String>("title") ?: "Flex"
+                    val body = call.argument<String>("body") ?: ""
+                    val route = call.argument<String>("route")
+                    result.success(showNotification(title, body, route))
                 }
+                "areNotificationsEnabled" ->
+                    result.success(areNotificationsEnabled())
+                "openSettings" -> {
+                    openNotificationSettings()
+                    result.success(null)
+                }
+                "consumeLaunchRoute" -> {
+                    val route = pendingRoute
+                    pendingRoute = null
+                    intent?.removeExtra(EXTRA_ROUTE)
+                    result.success(route)
+                }
+                else -> result.notImplemented()
+            }
+        }
     }
 
     private fun areNotificationsEnabled(): Boolean {
