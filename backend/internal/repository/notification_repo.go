@@ -31,6 +31,60 @@ func (r *NotificationRepository) CreateMany(ctx context.Context, notifs []models
 	return r.db.WithContext(ctx).CreateInBatches(notifs, 500).Error
 }
 
+// FindUnpushedUnread returns the unread notifications that never reached one
+// of the user's devices. They are delivered when the user signs in again.
+func (r *NotificationRepository) FindUnpushedUnread(ctx context.Context, userID uuid.UUID, limit int) ([]models.Notification, error) {
+	var notifs []models.Notification
+	if limit <= 0 || limit > 100 {
+		limit = 50
+	}
+	err := r.db.WithContext(ctx).
+		Where("user_id = ? AND is_read = ? AND push_sent_at IS NULL", userID, false).
+		Order("created_at DESC").
+		Limit(limit).
+		Find(&notifs).Error
+	return notifs, err
+}
+
+// ClaimForPush atomically reserves notifications for delivery and returns the
+// IDs it actually claimed. A notification already claimed by a live push or
+// another sign-in is skipped, so the same item is never delivered twice.
+func (r *NotificationRepository) ClaimForPush(ctx context.Context, ids []uuid.UUID) ([]uuid.UUID, error) {
+	claimed := make([]uuid.UUID, 0, len(ids))
+	if len(ids) == 0 {
+		return claimed, nil
+	}
+
+	rows, err := r.db.WithContext(ctx).Raw(
+		`UPDATE notifications SET push_sent_at = NOW()
+		 WHERE id IN ? AND push_sent_at IS NULL
+		 RETURNING id`, ids).Rows()
+	if err != nil {
+		return claimed, err
+	}
+	defer rows.Close()
+
+	for rows.Next() {
+		var id uuid.UUID
+		if err := rows.Scan(&id); err != nil {
+			return claimed, err
+		}
+		claimed = append(claimed, id)
+	}
+	return claimed, rows.Err()
+}
+
+// ReleasePush clears the claim for notifications that could not be delivered,
+// so a later sign-in can retry them.
+func (r *NotificationRepository) ReleasePush(ctx context.Context, ids []uuid.UUID) error {
+	if len(ids) == 0 {
+		return nil
+	}
+	return r.db.WithContext(ctx).Model(&models.Notification{}).
+		Where("id IN ?", ids).
+		Update("push_sent_at", nil).Error
+}
+
 // CountUnreadByUsers returns the unread notification count per user, used to
 // set the launcher badge on each push of a broadcast.
 func (r *NotificationRepository) CountUnreadByUsers(ctx context.Context, userIDs []uuid.UUID) (map[uuid.UUID]int, error) {

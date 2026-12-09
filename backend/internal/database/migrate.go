@@ -150,6 +150,7 @@ func detectSchemaVersion(sqlDB *sql.DB) (uint, error) {
 		{9, func() (bool, error) { return columnExists(sqlDB, "users", "google_sub") }},
 		{10, func() (bool, error) { return tableExists(sqlDB, "device_tokens") }},
 		{11, func() (bool, error) { return tableExists(sqlDB, "app_messages") }},
+		{12, func() (bool, error) { return columnExists(sqlDB, "notifications", "push_sent_at") }},
 	}
 
 	for _, c := range checks {
@@ -223,6 +224,10 @@ func ensureCriticalSchema(sqlDB *sql.DB) error {
 		)`,
 		`CREATE UNIQUE INDEX IF NOT EXISTS idx_device_tokens_token ON device_tokens (token)`,
 		`CREATE INDEX IF NOT EXISTS idx_device_tokens_user_id ON device_tokens (user_id)`,
+		`ALTER TABLE notifications ADD COLUMN IF NOT EXISTS push_sent_at TIMESTAMPTZ`,
+		`CREATE INDEX IF NOT EXISTS idx_notifications_pending_push
+		 ON notifications (user_id, created_at DESC)
+		 WHERE push_sent_at IS NULL AND is_read = FALSE`,
 	}
 
 	for _, statement := range statements {

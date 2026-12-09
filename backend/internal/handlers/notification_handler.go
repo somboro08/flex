@@ -1,10 +1,13 @@
 package handlers
 
 import (
+	"context"
 	"net/http"
+	"time"
 
 	"github.com/gin-gonic/gin"
 	"github.com/google/uuid"
+	"github.com/rs/zerolog/log"
 	"github.com/somboro08/flex-api/internal/middleware"
 	"github.com/somboro08/flex-api/internal/models"
 	"github.com/somboro08/flex-api/internal/repository"
@@ -16,14 +19,16 @@ type NotificationHandler struct {
 	notifRepo  *repository.NotificationRepository
 	deviceRepo *repository.DeviceTokenRepository
 	push       *services.PushService
+	notifier   *services.Notifier
 }
 
 func NewNotificationHandler(
 	notifRepo *repository.NotificationRepository,
 	deviceRepo *repository.DeviceTokenRepository,
 	push *services.PushService,
+	notifier *services.Notifier,
 ) *NotificationHandler {
-	return &NotificationHandler{notifRepo: notifRepo, deviceRepo: deviceRepo, push: push}
+	return &NotificationHandler{notifRepo: notifRepo, deviceRepo: deviceRepo, push: push, notifier: notifier}
 }
 
 func (h *NotificationHandler) GetMyNotifications(c *gin.Context) {
@@ -194,6 +199,25 @@ func (h *NotificationHandler) RegisterDeviceToken(c *gin.Context) {
 	if err := h.deviceRepo.Upsert(c.Request.Context(), token); err != nil {
 		response.InternalError(c, "Erreur lors de l'enregistrement du token")
 		return
+	}
+
+	// The device is now reachable again: push the unread notifications that
+	// were created while it was signed out or had no registered token, so they
+	// also appear in the phone's native notification bar. Runs in the
+	// background to keep the registration response fast.
+	if h.notifier != nil {
+		go func() {
+			ctx, cancel := context.WithTimeout(context.Background(), 90*time.Second)
+			defer cancel()
+			count, err := h.notifier.CatchUp(ctx, userID)
+			if err != nil {
+				log.Warn().Err(err).Str("user_id", userID.String()).Msg("push catch-up failed")
+				return
+			}
+			if count > 0 {
+				log.Info().Str("user_id", userID.String()).Int("notifications", count).Msg("delivered missed notifications")
+			}
+		}()
 	}
 
 	response.OK(c, "Token de notification enregistré", nil)

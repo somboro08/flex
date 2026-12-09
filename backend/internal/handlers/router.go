@@ -69,7 +69,7 @@ func NewHandlers(db *gorm.DB, redis *redis.Client, cfg *config.Config) *Handlers
 	auditHandler := NewAuditHandler(auditRepo, listingRepo, notifier)
 	messageHandler := NewMessageHandler(messageRepo, userRepo, notifier)
 	reviewHandler := NewReviewHandler(reviewRepo, bookingRepo, notifier)
-	notificationHandler := NewNotificationHandler(notifRepo, deviceTokenRepo, pushService)
+	notificationHandler := NewNotificationHandler(notifRepo, deviceTokenRepo, pushService, notifier)
 	paymentHandler := NewPaymentHandler(paymentRepo, bookingRepo, notifier)
 	rentalHandler := NewRentalHandler(rentalRepo, listingRepo, userRepo, notifier)
 	uploadHandler := NewUploadHandler("./uploads", cfg.Cloudinary)

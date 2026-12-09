@@ -26,14 +26,17 @@ const (
 )
 
 type Notification struct {
-	ID        uuid.UUID        `gorm:"type:uuid;primaryKey;default:uuid_generate_v4()" json:"id"`
-	UserID    uuid.UUID        `gorm:"type:uuid;not null;index" json:"userId"`
-	Type      NotificationType `gorm:"type:varchar(50);not null" json:"type"`
-	Title     string           `gorm:"size:255;not null" json:"title"`
-	Body      string           `gorm:"type:text;not null" json:"body"`
-	IsRead    bool             `gorm:"default:false" json:"isRead"`
-	RefID     *string          `gorm:"type:text" json:"refId,omitempty"`
-	CreatedAt time.Time        `json:"createdAt"`
+	ID     uuid.UUID        `gorm:"type:uuid;primaryKey;default:uuid_generate_v4()" json:"id"`
+	UserID uuid.UUID        `gorm:"type:uuid;not null;index" json:"userId"`
+	Type   NotificationType `gorm:"type:varchar(50);not null" json:"type"`
+	Title  string           `gorm:"size:255;not null" json:"title"`
+	Body   string           `gorm:"type:text;not null" json:"body"`
+	IsRead bool             `gorm:"default:false" json:"isRead"`
+	RefID  *string          `gorm:"type:text" json:"refId,omitempty"`
+	// PushSentAt is set once the notification reached at least one device.
+	// NULL means it still needs a catch-up push after the user signs in.
+	PushSentAt *time.Time `gorm:"type:timestamptz" json:"-"`
+	CreatedAt  time.Time  `json:"createdAt"`
 }
 
 func (Notification) TableName() string { return "notifications" }
