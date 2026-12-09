@@ -40,6 +40,19 @@ func (r *DeviceTokenRepository) FindByUserID(ctx context.Context, userID uuid.UU
 	return tokens, err
 }
 
+// FindByUserIDs returns every device token belonging to the given users in a
+// single query. Used for admin broadcasts.
+func (r *DeviceTokenRepository) FindByUserIDs(ctx context.Context, userIDs []uuid.UUID) ([]models.DeviceToken, error) {
+	tokens := make([]models.DeviceToken, 0)
+	if len(userIDs) == 0 {
+		return tokens, nil
+	}
+	err := r.db.WithContext(ctx).
+		Where("user_id IN ?", userIDs).
+		Find(&tokens).Error
+	return tokens, err
+}
+
 func (r *DeviceTokenRepository) DeleteByID(ctx context.Context, id uuid.UUID) error {
 	return r.db.WithContext(ctx).
 		Where("id = ?", id).

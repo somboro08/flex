@@ -3,6 +3,7 @@ package repository
 import (
 	"context"
 	"errors"
+	"strings"
 
 	"github.com/google/uuid"
 	"github.com/somboro08/flex-api/internal/models"
@@ -174,4 +175,39 @@ func (r *UserRepository) ListIDsExcept(ctx context.Context, excludedID uuid.UUID
 		Where("deleted_at IS NULL AND id <> ?", excludedID).
 		Pluck("id", &ids).Error
 	return ids, err
+}
+
+// ListActiveIDs returns the IDs of active users, optionally filtered by role.
+// Used by the admin panel to broadcast a notification.
+func (r *UserRepository) ListActiveIDs(ctx context.Context, role string) ([]uuid.UUID, error) {
+	var ids []uuid.UUID
+	q := r.db.WithContext(ctx).Model(&models.User{}).
+		Where("deleted_at IS NULL AND is_active = ?", true)
+	if role != "" {
+		q = q.Where("role = ?", role)
+	}
+	err := q.Pluck("id", &ids).Error
+	return ids, err
+}
+
+// ListActiveForAdmin returns the active users the admin panel can target.
+// The search matches the first/last name, email or phone number.
+func (r *UserRepository) ListActiveForAdmin(ctx context.Context, role, search string, limit int) ([]models.User, error) {
+	var users []models.User
+	q := r.db.WithContext(ctx).Where("deleted_at IS NULL AND is_active = ?", true)
+	if role != "" {
+		q = q.Where("role = ?", role)
+	}
+	if search != "" {
+		like := "%" + strings.ToLower(search) + "%"
+		q = q.Where(
+			"LOWER(prenom) LIKE ? OR LOWER(nom) LIKE ? OR LOWER(COALESCE(email, '')) LIKE ? OR COALESCE(telephone, '') LIKE ?",
+			like, like, like, "%"+search+"%",
+		)
+	}
+	if limit <= 0 || limit > 500 {
+		limit = 300
+	}
+	err := q.Order("created_at DESC").Limit(limit).Find(&users).Error
+	return users, err
 }

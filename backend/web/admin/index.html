@@ -308,6 +308,49 @@
 
       <div class="panel">
         <div class="panel-header">
+          <div class="panel-title">🔔 Envoyer une notification aux utilisateurs</div>
+          <button class="btn btn-secondary" onclick="fetchAdminUsers()">Rafraîchir la liste</button>
+        </div>
+        <div style="display:grid; grid-template-columns:repeat(auto-fit,minmax(220px,1fr)); gap:12px;">
+          <div>
+            <span class="form-label">Cible</span>
+            <select class="input" id="notif-target" onchange="updateNotifTarget()">
+              <option value="all">Tous les utilisateurs actifs</option>
+              <option value="role">Un rôle</option>
+              <option value="user">Un utilisateur précis</option>
+            </select>
+          </div>
+          <div id="notif-role-wrap" style="display:none;">
+            <span class="form-label">Rôle</span>
+            <select class="input" id="notif-role">
+              <option value="voyageur">Voyageurs</option>
+              <option value="hote">Hôtes</option>
+              <option value="agent">Agents</option>
+            </select>
+          </div>
+          <div id="notif-user-wrap" style="display:none;">
+            <span class="form-label">Utilisateur</span>
+            <select class="input" id="notif-user">
+              <option value="">Chargement…</option>
+            </select>
+          </div>
+          <div>
+            <span class="form-label">Titre (120 caractères max)</span>
+            <input class="input" id="notif-title" maxlength="120" placeholder="Nouveauté Flex">
+          </div>
+        </div>
+        <div style="margin-top:12px;">
+          <span class="form-label">Message — affiché dans la barre de notifications du téléphone et dans l'app (600 caractères max)</span>
+          <textarea class="input" id="notif-body" rows="3" maxlength="600" placeholder="Décrivez votre annonce…"></textarea>
+        </div>
+        <div style="margin-top:12px; display:flex; align-items:center; gap:12px; flex-wrap:wrap;">
+          <button class="btn" id="notif-submit" onclick="sendAdminNotification()">Envoyer la notification</button>
+          <span id="notif-status" style="font-size:0.8rem;color:var(--text-muted)"></span>
+        </div>
+      </div>
+
+      <div class="panel">
+        <div class="panel-header">
           <div class="panel-title">💬 Messages, annonces & promotions in-app</div>
           <button class="btn btn-secondary" onclick="resetMessageForm()">＋ Nouveau message</button>
         </div>
@@ -430,7 +473,7 @@
       event.target.classList.add('active');
 
       if (tab === 'identity') fetchIdentities();
-      if (tab === 'app') { fetchControl(); fetchAppMessages(); fetchEmailStatus(); }
+      if (tab === 'app') { fetchControl(); fetchAppMessages(); fetchEmailStatus(); fetchAdminUsers(); }
     }
 
     async function fetchData() {
@@ -534,6 +577,93 @@
         fetchData();
       } catch (e) {
         alert('Erreur lors de la certification');
+      }
+    }
+
+    // ── Admin push notifications ─────────────────────────────────────────
+    let adminUsers = [];
+
+    function updateNotifTarget() {
+      const target = document.getElementById('notif-target').value;
+      document.getElementById('notif-role-wrap').style.display = target === 'role' ? 'block' : 'none';
+      document.getElementById('notif-user-wrap').style.display = target === 'user' ? 'block' : 'none';
+      if (target === 'user' && !adminUsers.length) fetchAdminUsers();
+    }
+
+    async function fetchAdminUsers() {
+      const select = document.getElementById('notif-user');
+      if (!select) return;
+      try {
+        const res = await fetch('/api/v1/admin/users');
+        const data = await res.json();
+        adminUsers = Array.isArray(data.data) ? data.data : [];
+        if (!adminUsers.length) {
+          select.innerHTML = '<option value="">Aucun utilisateur actif trouvé</option>';
+          return;
+        }
+        select.innerHTML = adminUsers.map(u => {
+          const name = `${u.prenom || ''} ${u.nom || ''}`.trim() || 'Utilisateur';
+          const contact = u.telephone || u.email || '';
+          const role = u.role || 'voyageur';
+          const suffix = contact ? ` · ${contact}` : '';
+          return `<option value="${escapeHtml(u.id)}">${escapeHtml(name)} — ${escapeHtml(role)}${escapeHtml(suffix)}</option>`;
+        }).join('');
+      } catch (e) {
+        select.innerHTML = '<option value="">Erreur de chargement de la liste</option>';
+      }
+    }
+
+    async function sendAdminNotification() {
+      const status = document.getElementById('notif-status');
+      const target = document.getElementById('notif-target').value;
+      const payload = {
+        target: target,
+        role: document.getElementById('notif-role').value,
+        userId: document.getElementById('notif-user').value,
+        title: document.getElementById('notif-title').value.trim(),
+        body: document.getElementById('notif-body').value.trim(),
+      };
+
+      if (!payload.title || !payload.body) {
+        return alert('Le titre et le message sont obligatoires.');
+      }
+      if (target === 'user' && !payload.userId) {
+        return alert('Choisissez un utilisateur dans la liste.');
+      }
+      if (target !== 'user') payload.userId = '';
+      if (target !== 'role') payload.role = '';
+
+      const question = target === 'all'
+        ? 'Envoyer cette notification à TOUS les utilisateurs actifs ?'
+        : 'Envoyer cette notification ?';
+      if (!confirm(question)) return;
+
+      status.innerText = 'Envoi en cours…';
+      status.style.color = 'var(--text-muted)';
+      try {
+        const res = await fetch('/api/v1/admin/notifications/send', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(payload),
+        });
+        const data = await res.json();
+        if (!res.ok) {
+          status.innerText = data.message || 'Erreur lors de l\'envoi';
+          status.style.color = 'var(--danger)';
+          return;
+        }
+        const count = (data.data && data.data.recipients) || 0;
+        status.innerText = count > 0
+          ? `✓ Notification acceptée pour ${count} utilisateur(s). L'envoi push continue en arrière-plan.`
+          : 'Aucun utilisateur ne correspond à cette cible.';
+        status.style.color = count > 0 ? 'var(--success)' : 'var(--warning)';
+        if (count > 0) {
+          document.getElementById('notif-title').value = '';
+          document.getElementById('notif-body').value = '';
+        }
+      } catch (e) {
+        status.innerText = 'Erreur réseau lors de l\'envoi';
+        status.style.color = 'var(--danger)';
       }
     }
 

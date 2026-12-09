@@ -131,8 +131,12 @@ func SetupRouter(h *Handlers, cfg *config.Config, db *gorm.DB, rdb *redis.Client
 		// Admin APIs
 		v1.GET("/admin/stats", h.Admin.Stats)
 		v1.POST("/admin/listings/:id/approve", h.Admin.ApproveListing)
+		v1.GET("/admin/users", h.Admin.ListUsers)
 		v1.GET("/admin/users/identity", h.Admin.ListIdentities)
 		v1.POST("/admin/users/:id/verify", h.Admin.VerifyUserIdentity)
+
+		// Admin: push & in-app notification broadcast
+		v1.POST("/admin/notifications/send", h.Admin.SendNotification)
 
 		// Admin: in-app messages & remote app control
 		v1.GET("/admin/app/messages", h.AppContent.ListMessages)
