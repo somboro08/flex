@@ -113,7 +113,9 @@ class _FlexAppState extends State<FlexApp> with WidgetsBindingObserver {
     _startCenters();
     AppControlService.instance.refresh();
     if (loggedIn) {
-      PushNotificationService.instance.syncToken();
+      // Re-runs initialization if the first attempt failed before Firebase was
+      // ready; otherwise only refreshes the permission and registration.
+      _initPush();
     }
   }
 
@@ -123,6 +125,9 @@ class _FlexAppState extends State<FlexApp> with WidgetsBindingObserver {
       AppControlService.instance.refresh();
       NotificationCenter.instance.refresh();
       MessageCenter.instance.refresh();
+      // The user may have enabled notifications in the Android settings while
+      // the app was in the background.
+      PushNotificationService.instance.refreshPermission();
     }
   }
 

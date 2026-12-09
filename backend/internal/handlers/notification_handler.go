@@ -1,24 +1,29 @@
 package handlers
 
 import (
+	"net/http"
+
 	"github.com/gin-gonic/gin"
 	"github.com/google/uuid"
 	"github.com/somboro08/flex-api/internal/middleware"
 	"github.com/somboro08/flex-api/internal/models"
 	"github.com/somboro08/flex-api/internal/repository"
+	"github.com/somboro08/flex-api/internal/services"
 	"github.com/somboro08/flex-api/pkg/response"
 )
 
 type NotificationHandler struct {
 	notifRepo  *repository.NotificationRepository
 	deviceRepo *repository.DeviceTokenRepository
+	push       *services.PushService
 }
 
 func NewNotificationHandler(
 	notifRepo *repository.NotificationRepository,
 	deviceRepo *repository.DeviceTokenRepository,
+	push *services.PushService,
 ) *NotificationHandler {
-	return &NotificationHandler{notifRepo: notifRepo, deviceRepo: deviceRepo}
+	return &NotificationHandler{notifRepo: notifRepo, deviceRepo: deviceRepo, push: push}
 }
 
 func (h *NotificationHandler) GetMyNotifications(c *gin.Context) {
@@ -70,6 +75,90 @@ func (h *NotificationHandler) UnreadCount(c *gin.Context) {
 	}
 
 	response.OK(c, "Notifications non lues", gin.H{"count": count})
+}
+
+// maskToken keeps enough of a device token to identify it in diagnostics
+// without exposing the full credential.
+func maskToken(token string) string {
+	if len(token) <= 10 {
+		return token
+	}
+	return token[:6] + "..." + token[len(token)-4:]
+}
+
+// PushStatus reports the push configuration and the devices registered for the
+// current user. The app shows this in its in-app diagnostics panel so a tester
+// can verify FCM registration without adb/logcat.
+func (h *NotificationHandler) PushStatus(c *gin.Context) {
+	userID, _ := middleware.GetUserID(c)
+
+	devices, err := h.deviceRepo.FindByUserID(c.Request.Context(), userID)
+	if err != nil {
+		response.InternalError(c, "Erreur lors de la récupération des appareils")
+		return
+	}
+
+	list := make([]gin.H, 0, len(devices))
+	for _, device := range devices {
+		list = append(list, gin.H{
+			"token":     maskToken(device.Token),
+			"platform":  device.Platform,
+			"updatedAt": device.UpdatedAt,
+		})
+	}
+
+	response.OK(c, "Statut des notifications push", gin.H{
+		"pushConfigured": h.push != nil && h.push.Enabled(),
+		"projectId":      h.push.ProjectID(),
+		"deviceCount":    len(devices),
+		"devices":        list,
+	})
+}
+
+// SendTestPush sends a real push to every device of the current user and
+// returns the exact FCM result per device. This is the fastest way to diagnose
+// delivery problems from inside the app.
+func (h *NotificationHandler) SendTestPush(c *gin.Context) {
+	userID, _ := middleware.GetUserID(c)
+
+	if h.push == nil || !h.push.Enabled() {
+		response.Error(c, http.StatusServiceUnavailable, "PUSH_NOT_CONFIGURED",
+			"Les notifications push ne sont pas configurées sur le serveur (FIREBASE_CREDENTIALS_JSON).")
+		return
+	}
+
+	devices, err := h.deviceRepo.FindByUserID(c.Request.Context(), userID)
+	if err != nil {
+		response.InternalError(c, "Erreur lors de la récupération des appareils")
+		return
+	}
+
+	results := make([]gin.H, 0, len(devices))
+	for _, device := range devices {
+		sendErr := h.push.Send(
+			c.Request.Context(),
+			device.Token,
+			"Test Flex",
+			"Les notifications push fonctionnent sur cet appareil.",
+			0,
+			map[string]string{"type": "system", "test": "true"},
+		)
+		result := gin.H{
+			"token":    maskToken(device.Token),
+			"platform": device.Platform,
+			"success":  sendErr == nil,
+		}
+		if sendErr != nil {
+			result["error"] = sendErr.Error()
+		}
+		results = append(results, result)
+	}
+
+	response.OK(c, "Résultat du test push", gin.H{
+		"projectId":   h.push.ProjectID(),
+		"deviceCount": len(devices),
+		"results":     results,
+	})
 }
 
 type deviceTokenInput struct {

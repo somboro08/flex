@@ -69,7 +69,7 @@ func NewHandlers(db *gorm.DB, redis *redis.Client, cfg *config.Config) *Handlers
 	auditHandler := NewAuditHandler(auditRepo, listingRepo, notifier)
 	messageHandler := NewMessageHandler(messageRepo, userRepo, notifier)
 	reviewHandler := NewReviewHandler(reviewRepo, bookingRepo, notifier)
-	notificationHandler := NewNotificationHandler(notifRepo, deviceTokenRepo)
+	notificationHandler := NewNotificationHandler(notifRepo, deviceTokenRepo, pushService)
 	paymentHandler := NewPaymentHandler(paymentRepo, bookingRepo, notifier)
 	rentalHandler := NewRentalHandler(rentalRepo, listingRepo, userRepo, notifier)
 	uploadHandler := NewUploadHandler("./uploads", cfg.Cloudinary)
@@ -234,6 +234,8 @@ func SetupRouter(h *Handlers, cfg *config.Config, db *gorm.DB, rdb *redis.Client
 			protected.GET("/notifications/unread-count", h.Notification.UnreadCount)
 			protected.PUT("/notifications/:id/read", h.Notification.MarkRead)
 			protected.PUT("/notifications/read-all", h.Notification.MarkAllRead)
+			protected.GET("/notifications/push-status", h.Notification.PushStatus)
+			protected.POST("/notifications/test-push", h.Notification.SendTestPush)
 			protected.POST("/notifications/device-token", h.Notification.RegisterDeviceToken)
 			protected.DELETE("/notifications/device-token", h.Notification.UnregisterDeviceToken)
 

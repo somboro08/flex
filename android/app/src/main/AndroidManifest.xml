@@ -47,13 +47,15 @@
             </intent-filter>
         </activity>
         <!-- Target the high-importance channel created by MainActivity so
-             Android 8+ displays Flex pushes with sound and heads-up. -->
+             Android 8+ displays Flex pushes with sound and heads-up. The small
+             icon must be a raster drawable: the adaptive launcher icon cannot
+             be used for notifications and can make them silently disappear. -->
         <meta-data
             android:name="com.google.firebase.messaging.default_notification_channel_id"
             android:value="flex_default"/>
         <meta-data
             android:name="com.google.firebase.messaging.default_notification_icon"
-            android:resource="@mipmap/launcher_icon"/>
+            android:resource="@mipmap/ic_launcher"/>
         <!-- Don't delete the meta-data below.
              This is used by the Flutter tool to generate GeneratedPluginRegistrant.java -->
         <meta-data

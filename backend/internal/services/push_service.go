@@ -138,6 +138,15 @@ func (p *PushService) Enabled() bool {
 	return p != nil && p.privateKey != nil && p.projectID != "" && p.clientEmail != ""
 }
 
+// ProjectID returns the Firebase project targeted by this service. It is safe
+// to expose in diagnostics: the project id is not a secret.
+func (p *PushService) ProjectID() string {
+	if p == nil {
+		return ""
+	}
+	return p.projectID
+}
+
 // Send delivers one notification to one device token.
 func (p *PushService) Send(ctx context.Context, token, title, body string, badge int, data map[string]string) error {
 	if !p.Enabled() {
@@ -197,11 +206,12 @@ func (p *PushService) sendOnce(
 
 	message := map[string]interface{}{
 		"message": map[string]interface{}{
-			// The Flutter plugin now exposes the Firebase Installation ID
-			// (FID) as the direct-send target. FCM still accepts it through
-			// the legacy `token` field, but `fid` is the forward-compatible
-			// name.
-			"fid": token,
+			// The client registers a Firebase Installation ID (FID) and falls
+			// back to the legacy registration token when FID registration is
+			// unavailable. FCM's deprecated `token` field accepts both during
+			// the migration, while `fid` only accepts a FID. Using `token` here
+			// therefore keeps both identifiers deliverable.
+			"token": token,
 			"notification": map[string]string{
 				"title": title,
 				"body":  body,
@@ -246,18 +256,19 @@ func (p *PushService) sendOnce(
 	return &PushError{
 		StatusCode:   resp.StatusCode,
 		Body:         string(respBody),
-		Unregistered: isUnregistered(resp.StatusCode, string(respBody)),
+		Unregistered: isUnregistered(string(respBody)),
 	}
 }
 
-func isUnregistered(status int, body string) bool {
-	if status == http.StatusNotFound {
-		return true
-	}
+func isUnregistered(body string) bool {
 	upper := strings.ToUpper(body)
+	// Only drop a device token when FCM explicitly reports that the
+	// installation is gone. A generic 404 can also mean a wrong project id or
+	// URL; deleting valid registrations in that case would silently disable
+	// push for the user until the next app launch.
 	return strings.Contains(upper, "UNREGISTERED") ||
 		strings.Contains(upper, "REGISTRATION-TOKEN-NOT-REGISTERED") ||
-		strings.Contains(upper, "REQUESTED ENTITY WAS NOT FOUND")
+		strings.Contains(upper, "SENDER_ID_MISMATCH")
 }
 
 func (p *PushService) getAccessToken(ctx context.Context) (string, error) {

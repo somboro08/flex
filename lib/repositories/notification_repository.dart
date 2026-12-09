@@ -139,4 +139,23 @@ class NotificationRepository {
       return false;
     }
   }
+
+  /// Reports whether the server can send pushes and which devices are stored
+  /// for the current user. Used by the in-app push diagnostics panel.
+  ///
+  /// Errors are rethrown so the UI can show the exact API message.
+  Future<Map<String, dynamic>> getPushStatus() async {
+    final response = await _api.dio.get('/notifications/push-status');
+    final data = response.data['data'];
+    return data is Map<String, dynamic> ? data : <String, dynamic>{};
+  }
+
+  /// Sends a real push to every device of the current user and returns the
+  /// per-device FCM result. Errors (for example push not configured on the
+  /// server) are rethrown so the diagnostics panel can display them.
+  Future<Map<String, dynamic>> sendTestPush() async {
+    final response = await _api.dio.post('/notifications/test-push');
+    final data = response.data['data'];
+    return data is Map<String, dynamic> ? data : <String, dynamic>{};
+  }
 }
