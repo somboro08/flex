@@ -206,7 +206,7 @@ func columnIsNullable(sqlDB *sql.DB, table, column string) (bool, error) {
 	return nullable == "YES", err
 }
 
-// ensureCriticalSchema is intentionally idempotent and mirrors 009/010. It
+// ensureCriticalSchema is intentionally idempotent and mirrors 009/010/012. It
 // makes the deployment self-healing if a previous migration attempt failed
 // midway or if the version table does not match the actual schema.
 func ensureCriticalSchema(sqlDB *sql.DB) error {
