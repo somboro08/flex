@@ -73,6 +73,61 @@ func (u *User) AfterFind(tx *gorm.DB) error {
 	return nil
 }
 
+// PublicUser is the projection returned when a user appears inside a public
+// object (listing host, review author). It intentionally excludes e-mail,
+// phone number, KYC documents, favorites, login metadata and other private
+// fields.
+type PublicUser struct {
+	ID                 uuid.UUID      `json:"id"`
+	Nom                string         `json:"nom"`
+	Prenom             string         `json:"prenom"`
+	PhotoURL           *string        `json:"photoUrl,omitempty"`
+	Role               UserRole       `json:"role"`
+	IsVerified         bool           `json:"isVerified"`
+	VerificationStatus IdentityStatus `json:"verificationStatus"`
+	IsOnboarded        bool           `json:"isOnboarded"`
+	CreatedAt          time.Time      `json:"createdAt"`
+}
+
+// ContactUser is the projection used between participants of a booking,
+// visit, rental or conversation. It adds the contact details needed to
+// coordinate, but never exposes identity documents, favorites or session
+// metadata.
+type ContactUser struct {
+	PublicUser
+	Telephone *string `json:"telephone,omitempty"`
+	Email     *string `json:"email,omitempty"`
+}
+
+func (u *User) PublicProfile() *PublicUser {
+	if u == nil || u.ID == uuid.Nil {
+		return nil
+	}
+	return &PublicUser{
+		ID:                 u.ID,
+		Nom:                u.Nom,
+		Prenom:             u.Prenom,
+		PhotoURL:           u.PhotoURL,
+		Role:               u.Role,
+		IsVerified:         u.IsVerified,
+		VerificationStatus: u.VerificationStatus,
+		IsOnboarded:        u.IsOnboarded,
+		CreatedAt:          u.CreatedAt,
+	}
+}
+
+func (u *User) ContactProfile() *ContactUser {
+	public := u.PublicProfile()
+	if public == nil {
+		return nil
+	}
+	return &ContactUser{
+		PublicUser: *public,
+		Telephone:  u.Telephone,
+		Email:      u.Email,
+	}
+}
+
 func (u *User) IsLocked() bool {
 	if u.LockedUntil == nil {
 		return false

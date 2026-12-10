@@ -8,29 +8,38 @@ import '../../utils/password_validator.dart';
 
 /// Opens the "mot de passe oublié" flow.
 ///
+/// The identifier can be the account phone number **or** its e-mail address.
+/// The backend sends the same one-time code through SMS and e-mail whenever
+/// the account has both, so the user can use whichever arrives first.
+///
 /// Returns `true` when the password was successfully reset.
 Future<bool?> showForgotPasswordDialog(
   BuildContext context, {
   String? initialPhone,
+  String? initialEmail,
 }) {
   return showDialog<bool>(
     context: context,
     barrierDismissible: false,
-    builder: (_) => ForgotPasswordDialog(initialPhone: initialPhone),
+    builder: (_) => ForgotPasswordDialog(
+      initialIdentifier: (initialPhone?.trim().isNotEmpty ?? false)
+          ? initialPhone
+          : initialEmail,
+    ),
   );
 }
 
 class ForgotPasswordDialog extends StatefulWidget {
-  final String? initialPhone;
+  final String? initialIdentifier;
 
-  const ForgotPasswordDialog({super.key, this.initialPhone});
+  const ForgotPasswordDialog({super.key, this.initialIdentifier});
 
   @override
   State<ForgotPasswordDialog> createState() => _ForgotPasswordDialogState();
 }
 
 class _ForgotPasswordDialogState extends State<ForgotPasswordDialog> {
-  late final TextEditingController _phoneController;
+  late final TextEditingController _identifierController;
   final _otpController = TextEditingController();
   final _passwordController = TextEditingController();
 
@@ -44,21 +53,44 @@ class _ForgotPasswordDialogState extends State<ForgotPasswordDialog> {
   @override
   void initState() {
     super.initState();
-    _phoneController = TextEditingController(text: widget.initialPhone ?? '');
+    _identifierController =
+        TextEditingController(text: widget.initialIdentifier ?? '');
   }
 
   @override
   void dispose() {
-    _phoneController.dispose();
+    _identifierController.dispose();
     _otpController.dispose();
     _passwordController.dispose();
     super.dispose();
   }
 
+  /// Returns an error message when the identifier is neither a plausible
+  /// e-mail nor a plausible phone number.
+  String? _validateIdentifier(String identifier) {
+    if (identifier.isEmpty) {
+      return 'Entrez votre numéro de téléphone ou votre e-mail.';
+    }
+    if (identifier.contains('@')) {
+      final emailPattern = RegExp(r'^[^@\s]+@[^@\s]+\.[^@\s]+$');
+      if (!emailPattern.hasMatch(identifier)) {
+        return 'Entrez une adresse e-mail valide.';
+      }
+      return null;
+    }
+
+    final digits = identifier.replaceAll(RegExp(r'[^0-9]'), '');
+    if (digits.length < 8) {
+      return 'Entrez un numéro de téléphone valide.';
+    }
+    return null;
+  }
+
   Future<void> _sendCode() async {
-    final phone = _phoneController.text.trim();
-    if (phone.length < 8) {
-      setState(() => _error = 'Entrez un numéro de téléphone valide.');
+    final identifier = _identifierController.text.trim();
+    final validationError = _validateIdentifier(identifier);
+    if (validationError != null) {
+      setState(() => _error = validationError);
       return;
     }
 
@@ -69,12 +101,14 @@ class _ForgotPasswordDialogState extends State<ForgotPasswordDialog> {
     });
 
     try {
-      await AuthService().sendPasswordResetOtp(phone);
+      await AuthService().sendPasswordResetOtp(identifier);
       if (!mounted) return;
       setState(() {
         _sending = false;
         _codeSent = true;
-        _info = 'Code envoyé par SMS. Il expire dans 10 minutes.';
+        _info = identifier.contains('@')
+            ? 'Code envoyé par e-mail. Il expire dans 10 minutes.'
+            : 'Code envoyé par SMS et par e-mail (si votre compte en possède un). Il expire dans 10 minutes.';
       });
     } catch (e) {
       if (!mounted) return;
@@ -89,12 +123,13 @@ class _ForgotPasswordDialogState extends State<ForgotPasswordDialog> {
   }
 
   Future<void> _resetPassword() async {
-    final phone = _phoneController.text.trim();
+    final identifier = _identifierController.text.trim();
     final code = _otpController.text.trim();
     final password = _passwordController.text;
 
-    if (phone.length < 8) {
-      setState(() => _error = 'Entrez un numéro de téléphone valide.');
+    final validationError = _validateIdentifier(identifier);
+    if (validationError != null) {
+      setState(() => _error = validationError);
       return;
     }
     if (code.length != 6) {
@@ -115,7 +150,7 @@ class _ForgotPasswordDialogState extends State<ForgotPasswordDialog> {
 
     try {
       await AuthService().resetPassword(
-        identifier: phone,
+        identifier: identifier,
         otpCode: code,
         newPassword: password,
       );
@@ -148,19 +183,19 @@ class _ForgotPasswordDialogState extends State<ForgotPasswordDialog> {
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
               const Text(
-                'Recevez un code par SMS, puis choisissez un nouveau mot de passe.',
+                'Recevez un code par SMS et par e-mail, puis choisissez un nouveau mot de passe.',
                 style: TextStyle(fontSize: 13, color: FlexColors.neutral500),
               ),
               const SizedBox(height: 16),
               TextField(
-                controller: _phoneController,
-                keyboardType: TextInputType.phone,
-                inputFormatters: [
-                  FilteringTextInputFormatter.allow(RegExp(r'[0-9+]')),
-                ],
+                controller: _identifierController,
+                keyboardType: TextInputType.emailAddress,
+                autocorrect: false,
+                textInputAction: TextInputAction.done,
                 decoration: const InputDecoration(
-                  labelText: 'Téléphone',
-                  prefixIcon: Icon(Icons.phone_outlined),
+                  labelText: 'Téléphone ou e-mail',
+                  hintText: 'ex. +229 97000000 ou vous@exemple.com',
+                  prefixIcon: Icon(Icons.alternate_email_outlined),
                 ),
               ),
               const SizedBox(height: 10),
@@ -172,7 +207,7 @@ class _ForgotPasswordDialogState extends State<ForgotPasswordDialog> {
                         height: 16,
                         child: CircularProgressIndicator(strokeWidth: 2),
                       )
-                    : const Icon(Icons.sms_outlined, size: 18),
+                    : const Icon(Icons.send_outlined, size: 18),
                 label: Text(_codeSent ? 'Renvoyer le code' : 'Envoyer le code'),
               ),
               if (_codeSent) ...[
@@ -183,7 +218,7 @@ class _ForgotPasswordDialogState extends State<ForgotPasswordDialog> {
                   maxLength: 6,
                   inputFormatters: [FilteringTextInputFormatter.digitsOnly],
                   decoration: const InputDecoration(
-                    labelText: 'Code reçu par SMS',
+                    labelText: 'Code reçu',
                     prefixIcon: Icon(Icons.pin_outlined),
                     counterText: '',
                   ),

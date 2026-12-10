@@ -20,20 +20,20 @@ const (
 )
 
 const (
-	PayMethodMTN    PaymentMethod = "mtn_momo"
-	PayMethodMoov   PaymentMethod = "moov_money"
-	PayMethodWave   PaymentMethod = "wave"
-	PayMethodCard   PaymentMethod = "credit_card"
-	PayMethodCash   PaymentMethod = "cash"
-	PayMethodCinet  PaymentMethod = "cinetpay"
+	PayMethodMTN   PaymentMethod = "mtn_momo"
+	PayMethodMoov  PaymentMethod = "moov_money"
+	PayMethodWave  PaymentMethod = "wave"
+	PayMethodCard  PaymentMethod = "credit_card"
+	PayMethodCash  PaymentMethod = "cash"
+	PayMethodCinet PaymentMethod = "cinetpay"
 )
 
 const (
-	PayStatusPending   PaymentStatus = "pending"
+	PayStatusPending    PaymentStatus = "pending"
 	PayStatusProcessing PaymentStatus = "processing"
-	PayStatusCompleted PaymentStatus = "completed"
-	PayStatusFailed    PaymentStatus = "failed"
-	PayStatusRefunded  PaymentStatus = "refunded"
+	PayStatusCompleted  PaymentStatus = "completed"
+	PayStatusFailed     PaymentStatus = "failed"
+	PayStatusRefunded   PaymentStatus = "refunded"
 )
 
 type Booking struct {
@@ -58,13 +58,26 @@ type Booking struct {
 	UpdatedAt     time.Time      `json:"updatedAt"`
 	DeletedAt     gorm.DeletedAt `gorm:"index" json:"-"`
 
-	Voyageur User    `gorm:"foreignKey:VoyageurID" json:"voyageur,omitempty"`
+	Voyageur User    `gorm:"foreignKey:VoyageurID" json:"-"`
 	Listing  Listing `gorm:"foreignKey:ListingID" json:"listing,omitempty"`
-	Hote     User    `gorm:"foreignKey:HoteID" json:"hote,omitempty"`
+	Hote     User    `gorm:"foreignKey:HoteID" json:"-"`
 	Payment  Payment `gorm:"foreignKey:BookingID" json:"payment,omitempty"`
+
+	VoyageurPublic *ContactUser `gorm:"-" json:"voyageur,omitempty"`
+	HotePublic     *ContactUser `gorm:"-" json:"hote,omitempty"`
 }
 
 func (Booking) TableName() string { return "bookings" }
+
+func (b *Booking) AfterFind(tx *gorm.DB) error {
+	if b.Voyageur.ID != uuid.Nil {
+		b.VoyageurPublic = b.Voyageur.ContactProfile()
+	}
+	if b.Hote.ID != uuid.Nil {
+		b.HotePublic = b.Hote.ContactProfile()
+	}
+	return nil
+}
 
 func (b *Booking) BeforeCreate(tx *gorm.DB) error {
 	if b.ID == uuid.Nil {

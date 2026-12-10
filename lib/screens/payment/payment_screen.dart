@@ -73,14 +73,19 @@ class _PaymentScreenState extends State<PaymentScreen> {
     setState(() => _isProcessing = true);
     try {
       final phone = AuthService().currentUser?.telephone;
-      await _paymentRepo.pay(
+      final result = await _paymentRepo.pay(
         bookingId: widget.booking.id,
         method: _backendMethod(_selected!),
         phoneNumber: phone,
       );
       if (!mounted) return;
       setState(() => _isProcessing = false);
-      _showSuccess();
+      final status = result.payment.status;
+      if (status == 'pending' || status == 'processing') {
+        _showPending();
+      } else {
+        _showSuccess();
+      }
     } catch (e) {
       if (!mounted) return;
       setState(() => _isProcessing = false);
@@ -121,6 +126,48 @@ class _PaymentScreenState extends State<PaymentScreen> {
             const SizedBox(height: 8),
             Text(
               'Votre réservation a été confirmée. L\'hôte vous contactera prochainement.',
+              style: FlexTextStyles.body.copyWith(color: FlexColors.neutral500),
+              textAlign: TextAlign.center,
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  void _showPending() {
+    AdaptiveOverlay.show(
+      context: context,
+      barrierDismissible: false,
+      child: AdaptiveDialogContent(
+        actions: [
+          ElevatedButton(
+            onPressed: () {
+              Navigator.of(context).pop();
+              context.go('/home');
+            },
+            child: const Text('Voir mes réservations'),
+          ),
+        ],
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Container(
+              width: 80,
+              height: 80,
+              decoration: BoxDecoration(
+                color: FlexColors.warning.withOpacity(0.1),
+                shape: BoxShape.circle,
+              ),
+              child: const Icon(Icons.hourglass_top_rounded,
+                  color: FlexColors.warning, size: 48),
+            ),
+            const SizedBox(height: FlexSpacing.md),
+            Text('Paiement en cours', style: FlexTextStyles.h2),
+            const SizedBox(height: 8),
+            Text(
+              'Votre paiement est en attente de confirmation par le fournisseur. '
+              'Vous serez notifié dès validation ; votre réservation est déjà enregistrée.',
               style: FlexTextStyles.body.copyWith(color: FlexColors.neutral500),
               textAlign: TextAlign.center,
             ),

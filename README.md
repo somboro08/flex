@@ -4,7 +4,7 @@ Réseau d'hébergement économique sécurisé pour les villes secondaires d'Afri
 
 ## Architecture
 
-L'application Flutter communique avec le backend REST Flex (Go, Gin, PostgreSQL) via le client Dio centralisé. L'authentification et les données distantes sont gérées par l'API ; les jetons JWT sont conservés localement avec SharedPreferences.
+L'application Flutter communique avec le backend REST Flex (Go, Gin, PostgreSQL) via le client Dio centralisé. L'authentification et les données distantes sont gérées par l'API ; les jetons JWT sont conservés dans le stockage sécurisé de la plateforme (Keystore Android, Keychain iOS, WebCrypto sur le web).
 
 ## Structure
 

@@ -1,10 +1,13 @@
 import 'dart:async';
 import 'dart:convert';
 import 'package:flutter/foundation.dart';
-import 'package:shared_preferences/shared_preferences.dart';
-import 'package:web_socket_channel/io.dart';
 import 'package:web_socket_channel/web_socket_channel.dart';
+
 import 'api_client.dart';
+import 'token_storage.dart';
+import 'ws_connector_stub.dart'
+    if (dart.library.io) 'ws_connector_io.dart'
+    if (dart.library.html) 'ws_connector_web.dart';
 
 class WebSocketService {
   static final WebSocketService _instance = WebSocketService._internal();
@@ -20,16 +23,22 @@ class WebSocketService {
 
   Future<void> connect() async {
     try {
-      final prefs = await SharedPreferences.getInstance();
-      final userId = prefs.getString('user_id') ?? '';
+      final token = await TokenStorage.readAccessToken();
+      if (token == null || token.isEmpty) {
+        debugPrint('WebSocket: no access token, skipping connection');
+        return;
+      }
+
       final baseUrl = ApiClient.getBaseUrl();
       final wsUrl = baseUrl
           .replaceAll('http://', 'ws://')
           .replaceAll('https://', 'wss://');
-      
-      final Uri uri = Uri.parse('$wsUrl/ws?userId=$userId');
 
-      _channel = IOWebSocketChannel.connect(uri);
+      // The user identity is derived from the verified JWT on the server; the
+      // old ?userId= parameter is ignored by the API.
+      final uri = Uri.parse('$wsUrl/ws');
+      _channel = connectSocket(uri, token: token);
+
       _channel!.stream.listen(
         (data) {
           try {

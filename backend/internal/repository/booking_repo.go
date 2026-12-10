@@ -116,7 +116,7 @@ func (r *BookingRepository) Confirm(ctx context.Context, id uuid.UUID) error {
 func (r *BookingRepository) CheckIn(ctx context.Context, id uuid.UUID) error {
 	return r.db.WithContext(ctx).Model(&models.Booking{}).Where("id = ?", id).
 		Updates(map[string]interface{}{
-			"status":     models.BookingCheckedIn,
+			"status":      models.BookingCheckedIn,
 			"check_in_at": time.Now().UTC(),
 		}).Error
 }
@@ -124,7 +124,7 @@ func (r *BookingRepository) CheckIn(ctx context.Context, id uuid.UUID) error {
 func (r *BookingRepository) CheckOut(ctx context.Context, id uuid.UUID) error {
 	return r.db.WithContext(ctx).Model(&models.Booking{}).Where("id = ?", id).
 		Updates(map[string]interface{}{
-			"status":      models.BookingCompleted,
+			"status":       models.BookingCompleted,
 			"check_out_at": time.Now().UTC(),
 		}).Error
 }

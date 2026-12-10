@@ -4,6 +4,7 @@ import (
 	"time"
 
 	"github.com/google/uuid"
+	"gorm.io/gorm"
 )
 
 type VisitStatus string
@@ -28,8 +29,21 @@ type Visit struct {
 	UpdatedAt  time.Time   `json:"updatedAt"`
 
 	Listing  *Listing `gorm:"foreignKey:ListingID" json:"listing,omitempty"`
-	Voyageur *User    `gorm:"foreignKey:VoyageurID" json:"voyageur,omitempty"`
-	Hote     *User    `gorm:"foreignKey:HoteID" json:"hote,omitempty"`
+	Voyageur *User    `gorm:"foreignKey:VoyageurID" json:"-"`
+	Hote     *User    `gorm:"foreignKey:HoteID" json:"-"`
+
+	VoyageurPublic *ContactUser `gorm:"-" json:"voyageur,omitempty"`
+	HotePublic     *ContactUser `gorm:"-" json:"hote,omitempty"`
 }
 
 func (Visit) TableName() string { return "visits" }
+
+func (v *Visit) AfterFind(tx *gorm.DB) error {
+	if v.Voyageur != nil {
+		v.VoyageurPublic = v.Voyageur.ContactProfile()
+	}
+	if v.Hote != nil {
+		v.HotePublic = v.Hote.ContactProfile()
+	}
+	return nil
+}

@@ -2,8 +2,8 @@ import 'package:dio/dio.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart' show PlatformException;
 import 'package:google_sign_in/google_sign_in.dart';
-import 'package:shared_preferences/shared_preferences.dart';
 import 'api_client.dart';
+import 'token_storage.dart';
 import '../config/google_config.dart';
 import '../models/models.dart';
 
@@ -75,8 +75,7 @@ class AuthService extends ChangeNotifier {
   FlexUser? get currentUser => _currentUser;
 
   Future<void> init() async {
-    final prefs = await SharedPreferences.getInstance();
-    _accessToken = prefs.getString('access_token');
+    _accessToken = await TokenStorage.readAccessToken();
     if (_accessToken != null && _accessToken!.isNotEmpty) {
       try {
         await fetchProfile();
@@ -426,16 +425,15 @@ class AuthService extends ChangeNotifier {
 
     if (accessToken == null) return;
 
-    final prefs = await SharedPreferences.getInstance();
-    await prefs.setString('access_token', accessToken);
-    if (refreshToken != null) {
-      await prefs.setString('refresh_token', refreshToken);
-    }
+    await TokenStorage.saveTokens(
+      accessToken: accessToken,
+      refreshToken: refreshToken,
+    );
     _accessToken = accessToken;
 
     if (userMap != null) {
       _currentUser = FlexUser.fromMap(userMap);
-      await prefs.setString('user_id', _currentUser!.id);
+      await TokenStorage.saveUserId(_currentUser!.id);
     }
     notifyListeners();
   }
@@ -534,8 +532,7 @@ class AuthService extends ChangeNotifier {
 
   Future<void> signOut() async {
     try {
-      final prefs = await SharedPreferences.getInstance();
-      final refreshToken = prefs.getString('refresh_token');
+      final refreshToken = await TokenStorage.readRefreshToken();
       await _api.dio.post('/auth/logout', data: {
         'refreshToken': refreshToken,
       });

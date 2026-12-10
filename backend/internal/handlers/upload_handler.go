@@ -3,6 +3,7 @@ package handlers
 import (
 	"context"
 	"fmt"
+	"io"
 	"mime/multipart"
 	"net/http"
 	"os"
@@ -18,6 +19,23 @@ import (
 	"github.com/somboro08/flex-api/internal/config"
 	"github.com/somboro08/flex-api/pkg/response"
 )
+
+const (
+	maxUploadFiles       = 10
+	maxUploadFileSize    = 10 << 20 // 10 MiB per file
+	maxUploadRequestSize = 60 << 20 // 60 MiB per multipart request
+)
+
+// allowedUploadTypes maps a sniffed MIME type to the canonical extension used
+// on disk. The client-declared filename extension is never trusted: the bytes
+// determine both the accepted type and the stored extension.
+var allowedUploadTypes = map[string]string{
+	"image/jpeg":      ".jpg",
+	"image/png":       ".png",
+	"image/gif":       ".gif",
+	"image/webp":      ".webp",
+	"application/pdf": ".pdf",
+}
 
 type UploadHandler struct {
 	uploadDir string
@@ -49,11 +67,16 @@ func NewUploadHandler(uploadDir string, cldCfg config.CloudinaryConfig) *UploadH
 	}
 }
 
-// Upload traite le téléversement d'images/fichiers vers Cloudinary (ou fallback local)
+// Upload traite le téléversement d'images/fichiers vers Cloudinary (ou fallback local).
+// The route is authenticated and rate-limited; only real images/PDF files are
+// accepted, whatever extension the client sends.
 func (h *UploadHandler) Upload(c *gin.Context) {
+	// Hard cap the whole request before it is parsed into memory/temp files.
+	c.Request.Body = http.MaxBytesReader(c.Writer, c.Request.Body, maxUploadRequestSize)
+
 	form, err := c.MultipartForm()
 	if err != nil {
-		response.BadRequest(c, "Formulaire multipart invalide")
+		response.BadRequest(c, "Formulaire multipart invalide ou trop volumineux")
 		return
 	}
 
@@ -70,45 +93,49 @@ func (h *UploadHandler) Upload(c *gin.Context) {
 		response.BadRequest(c, "Aucun fichier fourni")
 		return
 	}
-
-	var fileURLs []string
-	allowedExts := map[string]bool{
-		".jpg": true, ".jpeg": true, ".png": true, ".webp": true, ".gif": true, ".pdf": true,
+	if len(files) > maxUploadFiles {
+		response.BadRequest(c, fmt.Sprintf("Trop de fichiers (maximum %d)", maxUploadFiles))
+		return
 	}
 
-	for _, file := range files {
-		ext := strings.ToLower(filepath.Ext(file.Filename))
-		if !allowedExts[ext] {
-			response.BadRequest(c, fmt.Sprintf("Extension %s non supportée", ext))
+	// Validate every file before saving any of them, so a bad batch never
+	// leaves partially uploaded content behind.
+	canonicalExts := make([]string, len(files))
+	for i, file := range files {
+		if file.Size <= 0 {
+			response.BadRequest(c, "Fichier vide")
 			return
 		}
-
-		// 10 MB limit
-		if file.Size > 10*1024*1024 {
-			response.BadRequest(c, fmt.Sprintf("Le fichier %s dépasse la taille maximale (10 Mo)", file.Filename))
+		if file.Size > maxUploadFileSize {
+			response.BadRequest(c, fmt.Sprintf("Le fichier %s dépasse la taille maximale (10 Mo)", filepath.Base(file.Filename)))
 			return
 		}
+		ext, err := detectedExtension(file)
+		if err != nil {
+			response.BadRequest(c, fmt.Sprintf("Fichier refusé: %v", err))
+			return
+		}
+		canonicalExts[i] = ext
+	}
 
-		// Si Cloudinary est configuré, on upload vers Cloudinary CDN
+	fileURLs := make([]string, 0, len(files))
+	for i, file := range files {
+		ext := canonicalExts[i]
+
+		// Cloudinary CDN when configured.
 		if h.cld != nil {
-			fileReader, err := file.Open()
-			if err == nil {
-				defer fileReader.Close()
-				uploadRes, err := h.cld.Upload.Upload(context.Background(), fileReader, uploader.UploadParams{
-					Folder: "flex_uploads",
-				})
-				if err == nil && uploadRes.SecureURL != "" {
-					log.Info().Str("url", uploadRes.SecureURL).Msg("Fichier téléversé sur Cloudinary CDN")
-					fileURLs = append(fileURLs, uploadRes.SecureURL)
-					continue
-				} else if err != nil {
-					log.Error().Err(err).Msg("Échec de l'upload Cloudinary, bascule vers stockage local")
-				}
+			if url, err := h.uploadToCloudinary(c.Request.Context(), file); err == nil && url != "" {
+				log.Info().Str("url", url).Msg("Fichier téléversé sur Cloudinary CDN")
+				fileURLs = append(fileURLs, url)
+				continue
+			} else if err != nil {
+				log.Error().Err(err).Msg("Échec de l'upload Cloudinary, bascule vers stockage local")
 			}
 		}
 
-		// Fallback stockage local
-		newFilename := fmt.Sprintf("%d_%s%s", time.Now().UnixNano(), uuid.New().String()[:8], ext)
+		// Fallback local storage. The name is generated server-side and the
+		// extension comes from the sniffed MIME type, never from the client.
+		newFilename := fmt.Sprintf("%d_%s%s", time.Now().UnixNano(), uuid.NewString(), ext)
 		dst := filepath.Join(h.uploadDir, newFilename)
 
 		if err := c.SaveUploadedFile(file, dst); err != nil {
@@ -116,12 +143,56 @@ func (h *UploadHandler) Upload(c *gin.Context) {
 			return
 		}
 
-		fileURL := fmt.Sprintf("/uploads/%s", newFilename)
-		fileURLs = append(fileURLs, fileURL)
+		fileURLs = append(fileURLs, fmt.Sprintf("/uploads/%s", newFilename))
 	}
 
 	response.Created(c, "Fichier(s) téléversé(s) avec succès", gin.H{
 		"urls": fileURLs,
 		"url":  fileURLs[0],
 	})
+}
+
+// detectedExtension sniffs the file content and returns the canonical
+// extension for an allowed type.
+func detectedExtension(file *multipart.FileHeader) (string, error) {
+	reader, err := file.Open()
+	if err != nil {
+		return "", fmt.Errorf("lecture impossible")
+	}
+	defer reader.Close()
+
+	header := make([]byte, 512)
+	n, readErr := io.ReadFull(reader, header)
+	if readErr != nil && readErr != io.ErrUnexpectedEOF && readErr != io.EOF {
+		return "", fmt.Errorf("lecture impossible")
+	}
+
+	contentType := http.DetectContentType(header[:n])
+	ext, ok := allowedUploadTypes[contentType]
+	if !ok {
+		return "", fmt.Errorf("type non autorisé (%s)", contentType)
+	}
+	return ext, nil
+}
+
+func (h *UploadHandler) uploadToCloudinary(parent context.Context, file *multipart.FileHeader) (string, error) {
+	reader, err := file.Open()
+	if err != nil {
+		return "", err
+	}
+	defer reader.Close()
+
+	ctx, cancel := context.WithTimeout(parent, 30*time.Second)
+	defer cancel()
+
+	res, err := h.cld.Upload.Upload(ctx, reader, uploader.UploadParams{
+		Folder: "flex_uploads",
+	})
+	if err != nil {
+		return "", err
+	}
+	if res == nil || strings.TrimSpace(res.SecureURL) == "" {
+		return "", fmt.Errorf("Cloudinary n'a pas renvoyé d'URL")
+	}
+	return res.SecureURL, nil
 }

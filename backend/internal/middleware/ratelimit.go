@@ -13,8 +13,8 @@ import (
 )
 
 type RateLimitMiddleware struct {
-	redis   *redis.Client
-	cfg     config.RateLimitConfig
+	redis *redis.Client
+	cfg   config.RateLimitConfig
 }
 
 func NewRateLimitMiddleware(redis *redis.Client, cfg config.RateLimitConfig) *RateLimitMiddleware {
@@ -60,6 +60,37 @@ func (m *RateLimitMiddleware) OTP() gin.HandlerFunc {
 	return func(c *gin.Context) {
 		key := "ratelimit:otp:" + c.ClientIP()
 		m.rateLimitByKey(c, key, 3, time.Minute)
+	}
+}
+
+// Admin protects the admin surface against credential brute force.
+func (m *RateLimitMiddleware) Admin() gin.HandlerFunc {
+	if m.redis == nil {
+		return func(c *gin.Context) {
+			c.Next()
+		}
+	}
+
+	return func(c *gin.Context) {
+		key := "ratelimit:admin:" + c.ClientIP()
+		m.rateLimitByKey(c, key, 30, time.Minute)
+	}
+}
+
+// Upload limits how many files a single user can push per minute.
+func (m *RateLimitMiddleware) Upload() gin.HandlerFunc {
+	if m.redis == nil {
+		return func(c *gin.Context) {
+			c.Next()
+		}
+	}
+
+	return func(c *gin.Context) {
+		key := "ratelimit:upload:" + c.ClientIP()
+		if userID, ok := GetUserID(c); ok {
+			key = "ratelimit:upload:" + userID.String()
+		}
+		m.rateLimitByKey(c, key, 30, time.Minute)
 	}
 }
 

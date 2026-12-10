@@ -70,10 +70,10 @@ func NewHandlers(db *gorm.DB, redis *redis.Client, cfg *config.Config) *Handlers
 	messageHandler := NewMessageHandler(messageRepo, userRepo, notifier)
 	reviewHandler := NewReviewHandler(reviewRepo, bookingRepo, notifier)
 	notificationHandler := NewNotificationHandler(notifRepo, deviceTokenRepo, pushService, notifier)
-	paymentHandler := NewPaymentHandler(paymentRepo, bookingRepo, notifier)
+	paymentHandler := NewPaymentHandler(paymentRepo, bookingRepo, notifier, cfg.Payment)
 	rentalHandler := NewRentalHandler(rentalRepo, listingRepo, userRepo, notifier)
 	uploadHandler := NewUploadHandler("./uploads", cfg.Cloudinary)
-	wsHandler := NewWSHandler()
+	wsHandler := NewWSHandler(jwtManager, cfg.CORS.AllowedOrigins)
 	adminHandler := NewAdminHandler(userRepo, listingRepo, bookingRepo, auditRepo, notifier)
 	appContentHandler := NewAppContentHandler(appContentRepo, emailSvc)
 
@@ -98,9 +98,14 @@ func NewHandlers(db *gorm.DB, redis *redis.Client, cfg *config.Config) *Handlers
 
 func SetupRouter(h *Handlers, cfg *config.Config, db *gorm.DB, rdb *redis.Client) *gin.Engine {
 	r := gin.New()
+	// Keep multipart parsing bounded; the upload handler enforces its own
+	// per-request/per-file limits as well.
+	r.MaxMultipartMemory = 8 << 20
 
 	// Middleware
-	authMiddleware := middleware.NewAuthMiddleware(jwt.New(cfg.JWT), repository.NewUserRepository(db))
+	jwtManager := jwt.New(cfg.JWT)
+	authMiddleware := middleware.NewAuthMiddleware(jwtManager, repository.NewUserRepository(db))
+	adminAuth := middleware.NewAdminAuthMiddleware(cfg.Admin)
 	rateLimit := middleware.NewRateLimitMiddleware(rdb, cfg.RateLimit)
 	logger := middleware.NewGinLoggerMiddleware(cfg.LogLevelZero())
 
@@ -109,9 +114,11 @@ func SetupRouter(h *Handlers, cfg *config.Config, db *gorm.DB, rdb *redis.Client
 	r.Use(middleware.NewSecurityHeaders(cfg.IsProduction()))
 	r.Use(gin.Recovery())
 
-	// Static routes
+	// Public uploaded files (listing photos, identity documents are only
+	// linked to their owner/admin). The admin panel itself is locked down.
 	r.Static("/uploads", "./uploads")
-	r.Static("/admin", "./web/admin")
+	adminSite := r.Group("/admin", adminAuth.RequireAdmin(), rateLimit.Admin())
+	adminSite.Static("/", "./web/admin")
 
 	// API v1
 	v1 := r.Group("/api/v1")
@@ -123,31 +130,34 @@ func SetupRouter(h *Handlers, cfg *config.Config, db *gorm.DB, rdb *redis.Client
 		// Remote app configuration (public, audience-aware)
 		v1.GET("/app/config", authMiddleware.OptionalAuth(), h.AppContent.GetConfig)
 
-		// Upload & WebSockets & Webhooks
-		v1.POST("/upload", h.Upload.Upload)
+		// WebSocket (authenticated inside the handler: browsers cannot send
+		// an Authorization header during the handshake) and payment webhook.
 		v1.GET("/ws", h.WS.HandleWS)
-		v1.POST("/payments/webhook", h.Payment.HandleWebhook)
+		v1.POST("/payments/webhook", rateLimit.Global(), h.Payment.HandleWebhook)
 
-		// Admin APIs
-		v1.GET("/admin/stats", h.Admin.Stats)
-		v1.POST("/admin/listings/:id/approve", h.Admin.ApproveListing)
-		v1.GET("/admin/users", h.Admin.ListUsers)
-		v1.GET("/admin/users/identity", h.Admin.ListIdentities)
-		v1.POST("/admin/users/:id/verify", h.Admin.VerifyUserIdentity)
+		// Admin APIs: protected by HTTP Basic Auth or an admin token.
+		admin := v1.Group("/admin", adminAuth.RequireAdmin(), rateLimit.Admin())
+		{
+			admin.GET("/stats", h.Admin.Stats)
+			admin.POST("/listings/:id/approve", h.Admin.ApproveListing)
+			admin.GET("/users", h.Admin.ListUsers)
+			admin.GET("/users/identity", h.Admin.ListIdentities)
+			admin.POST("/users/:id/verify", h.Admin.VerifyUserIdentity)
 
-		// Admin: push & in-app notification broadcast
-		v1.POST("/admin/notifications/send", h.Admin.SendNotification)
+			// Admin: push & in-app notification broadcast
+			admin.POST("/notifications/send", h.Admin.SendNotification)
 
-		// Admin: in-app messages & remote app control
-		v1.GET("/admin/app/messages", h.AppContent.ListMessages)
-		v1.POST("/admin/app/messages", h.AppContent.CreateMessage)
-		v1.PUT("/admin/app/messages/:id", h.AppContent.UpdateMessage)
-		v1.DELETE("/admin/app/messages/:id", h.AppContent.DeleteMessage)
-		v1.GET("/admin/app/control", h.AppContent.GetControl)
-		v1.PUT("/admin/app/control", h.AppContent.UpdateControl)
+			// Admin: in-app messages & remote app control
+			admin.GET("/app/messages", h.AppContent.ListMessages)
+			admin.POST("/app/messages", h.AppContent.CreateMessage)
+			admin.PUT("/app/messages/:id", h.AppContent.UpdateMessage)
+			admin.DELETE("/app/messages/:id", h.AppContent.DeleteMessage)
+			admin.GET("/app/control", h.AppContent.GetControl)
+			admin.PUT("/app/control", h.AppContent.UpdateControl)
 
-		// Admin: transactional email provider status (no credentials exposed)
-		v1.GET("/admin/email/status", h.AppContent.EmailStatus)
+			// Admin: transactional email provider status (no credentials exposed)
+			admin.GET("/email/status", h.AppContent.EmailStatus)
+		}
 
 		// Auth (no auth required)
 		auth := v1.Group("/auth")
@@ -189,6 +199,9 @@ func SetupRouter(h *Handlers, cfg *config.Config, db *gorm.DB, rdb *redis.Client
 			protected.POST("/auth/logout/all", h.Auth.LogoutAll)
 			protected.PUT("/auth/password", h.Auth.ChangePassword)
 			protected.POST("/auth/google/link", h.Auth.LinkGoogleAccount)
+
+			// Uploads (authenticated, MIME-checked, size-limited)
+			protected.POST("/upload", rateLimit.Upload(), h.Upload.Upload)
 
 			// Listings
 			protected.POST("/listings", h.Listing.Create)

@@ -310,14 +310,20 @@ func (s *EmailService) SendVerificationEmail(to, code string) error {
 func (s *EmailService) SendWelcomeEmail(to, prenom string) error {
 	body := emailLayout("Bienvenue sur Flex !", fmt.Sprintf(`
 		<p>Bonjour %s,</p>
-		<p>Votre compte a été créé avec succès.</p>
-		<p>Vous pouvez maintenant réserver des logements certifiés partout en Afrique de l'Ouest.</p>
-		<p>À très vite sur Flex.</p>
+		<p><strong>Félicitations, votre inscription est réussie !</strong> 🎉</p>
+		<p>Vous faites maintenant partie de Flex, la plateforme qui simplifie la location de logements certifiés en Afrique de l'Ouest.</p>
+		<p>Avec Flex, vous pouvez :</p>
+		<ul style="padding-left:20px;margin:12px 0;">
+			<li style="margin-bottom:8px;"><strong>Accéder à n'importe quelle location de façon sécurisée</strong> : chaque logement est vérifié et chaque paiement est protégé.</li>
+			<li style="margin-bottom:8px;"><strong>Publier vos propres locations</strong> et toucher des voyageurs partout dans la région.</li>
+		</ul>
+		<p>Que vous cherchiez une chambre, un studio ou un appartement, ou que vous souhaitiez mettre votre bien en location, tout se passe sur Flex.</p>
+		<p>À très vite,<br/>L'équipe Flex</p>
 	`, prenom))
 
 	return s.Send(EmailMessage{
 		To:      []string{to},
-		Subject: "Bienvenue sur Flex",
+		Subject: "Bienvenue sur Flex 🎉 Votre compte est prêt",
 		Body:    body,
 		IsHTML:  true,
 	})

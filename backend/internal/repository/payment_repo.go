@@ -59,7 +59,26 @@ func (r *PaymentRepository) FindByUserID(ctx context.Context, userID uuid.UUID) 
 	return payments, err
 }
 
+func (r *PaymentRepository) FindByProviderRef(ctx context.Context, ref string) (*models.Payment, error) {
+	var payment models.Payment
+	err := r.db.WithContext(ctx).
+		Where("provider_ref = ?", ref).
+		First(&payment).Error
+	if err != nil {
+		if errors.Is(err, gorm.ErrRecordNotFound) {
+			return nil, errors.New("payment not found")
+		}
+		return nil, err
+	}
+	return &payment, nil
+}
+
 func (r *PaymentRepository) UpdateStatus(ctx context.Context, id uuid.UUID, status models.PaymentStatus) error {
 	return r.db.WithContext(ctx).Model(&models.Payment{}).Where("id = ?", id).
 		UpdateColumn("status", status).Error
+}
+
+func (r *PaymentRepository) UpdateFields(ctx context.Context, id uuid.UUID, fields map[string]interface{}) error {
+	return r.db.WithContext(ctx).Model(&models.Payment{}).Where("id = ?", id).
+		Updates(fields).Error
 }

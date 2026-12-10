@@ -115,11 +115,6 @@ func (r *UserRepository) ResetLoginAttempts(ctx context.Context, id uuid.UUID) e
 		}).Error
 }
 
-func (r *UserRepository) UpdateRefreshToken(ctx context.Context, id uuid.UUID, token string) error {
-	return r.db.WithContext(ctx).Model(&models.User{}).Where("id = ?", id).
-		UpdateColumn("refresh_token", token).Error
-}
-
 func (r *UserRepository) AddFavorite(ctx context.Context, userID, listingID uuid.UUID) error {
 	return r.db.WithContext(ctx).Exec(
 		`UPDATE users SET favorites = array_append(favorites, ?::text)

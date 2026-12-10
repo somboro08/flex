@@ -40,28 +40,41 @@ const (
 )
 
 type Rental struct {
-	ID           uuid.UUID           `gorm:"type:uuid;primaryKey;default:uuid_generate_v4()" json:"id"`
-	ListingID    uuid.UUID           `gorm:"type:uuid;not null;index" json:"listingId"`
-	HoteID       uuid.UUID           `gorm:"type:uuid;not null;index" json:"hoteId"`
-	VoyageurID   uuid.UUID           `gorm:"type:uuid;not null;index" json:"voyageurId"`
-	StartDate    time.Time           `gorm:"type:date;not null" json:"startDate"`
-	EndDate      *time.Time          `gorm:"type:date" json:"endDate,omitempty"`
-	MonthlyRent  float64             `gorm:"type:decimal(12,2);not null;check:monthly_rent > 0" json:"monthlyRent"`
-	Caution      float64             `gorm:"type:decimal(12,2);default:0" json:"caution"`
-	BillingDay   int                 `gorm:"default:5" json:"billingDay"`
-	PeriodStatus RentalPeriodStatus  `gorm:"type:rental_period_status;default:active" json:"periodStatus"`
-	CreatedAt    time.Time           `json:"createdAt"`
-	UpdatedAt    time.Time           `json:"updatedAt"`
-	DeletedAt    gorm.DeletedAt      `gorm:"index" json:"-"`
+	ID           uuid.UUID          `gorm:"type:uuid;primaryKey;default:uuid_generate_v4()" json:"id"`
+	ListingID    uuid.UUID          `gorm:"type:uuid;not null;index" json:"listingId"`
+	HoteID       uuid.UUID          `gorm:"type:uuid;not null;index" json:"hoteId"`
+	VoyageurID   uuid.UUID          `gorm:"type:uuid;not null;index" json:"voyageurId"`
+	StartDate    time.Time          `gorm:"type:date;not null" json:"startDate"`
+	EndDate      *time.Time         `gorm:"type:date" json:"endDate,omitempty"`
+	MonthlyRent  float64            `gorm:"type:decimal(12,2);not null;check:monthly_rent > 0" json:"monthlyRent"`
+	Caution      float64            `gorm:"type:decimal(12,2);default:0" json:"caution"`
+	BillingDay   int                `gorm:"default:5" json:"billingDay"`
+	PeriodStatus RentalPeriodStatus `gorm:"type:rental_period_status;default:active" json:"periodStatus"`
+	CreatedAt    time.Time          `json:"createdAt"`
+	UpdatedAt    time.Time          `json:"updatedAt"`
+	DeletedAt    gorm.DeletedAt     `gorm:"index" json:"-"`
 
-	Listing   *Listing        `gorm:"foreignKey:ListingID" json:"listing,omitempty"`
-	Hote      *User           `gorm:"foreignKey:HoteID" json:"hote,omitempty"`
-	Voyageur  *User           `gorm:"foreignKey:VoyageurID" json:"voyageur,omitempty"`
-	Payments  []RentalPayment `gorm:"foreignKey:RentalID" json:"payments"`
-	Requests  []RentalRequest `gorm:"foreignKey:RentalID" json:"requests,omitempty"`
+	Listing  *Listing        `gorm:"foreignKey:ListingID" json:"listing,omitempty"`
+	Hote     *User           `gorm:"foreignKey:HoteID" json:"-"`
+	Voyageur *User           `gorm:"foreignKey:VoyageurID" json:"-"`
+	Payments []RentalPayment `gorm:"foreignKey:RentalID" json:"payments"`
+	Requests []RentalRequest `gorm:"foreignKey:RentalID" json:"requests,omitempty"`
+
+	HotePublic     *ContactUser `gorm:"-" json:"hote,omitempty"`
+	VoyageurPublic *ContactUser `gorm:"-" json:"voyageur,omitempty"`
 }
 
 func (Rental) TableName() string { return "rentals" }
+
+func (r *Rental) AfterFind(tx *gorm.DB) error {
+	if r.Hote != nil {
+		r.HotePublic = r.Hote.ContactProfile()
+	}
+	if r.Voyageur != nil {
+		r.VoyageurPublic = r.Voyageur.ContactProfile()
+	}
+	return nil
+}
 
 func (r *Rental) BeforeCreate(tx *gorm.DB) error {
 	if r.ID == uuid.Nil {

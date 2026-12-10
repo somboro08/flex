@@ -2,9 +2,9 @@ import 'dart:io';
 
 import 'package:dio/dio.dart';
 import 'package:flutter/foundation.dart';
-import 'package:shared_preferences/shared_preferences.dart';
 
 import '../config/api_config.dart';
+import 'token_storage.dart';
 
 /// Shared HTTP client for every request to the Flex Go API.
 ///
@@ -39,8 +39,7 @@ class ApiClient {
     dio.interceptors.add(
       InterceptorsWrapper(
         onRequest: (options, handler) async {
-          final prefs = await SharedPreferences.getInstance();
-          final accessToken = prefs.getString('access_token');
+          final accessToken = await TokenStorage.readAccessToken();
           if (accessToken != null && accessToken.isNotEmpty) {
             options.headers['Authorization'] = 'Bearer $accessToken';
           }
@@ -63,8 +62,7 @@ class ApiClient {
           if (e.response?.statusCode == 401 && !isAuthCall) {
             final success = await _refreshToken();
             if (success) {
-              final prefs = await SharedPreferences.getInstance();
-              final accessToken = prefs.getString('access_token');
+              final accessToken = await TokenStorage.readAccessToken();
               e.requestOptions.headers['Authorization'] = 'Bearer $accessToken';
 
               try {
@@ -143,8 +141,7 @@ class ApiClient {
 
   Future<bool> _doRefreshToken() async {
     try {
-      final prefs = await SharedPreferences.getInstance();
-      final refreshToken = prefs.getString('refresh_token');
+      final refreshToken = await TokenStorage.readRefreshToken();
       if (refreshToken == null || refreshToken.isEmpty) return false;
 
       final refreshDio = Dio(
@@ -173,10 +170,10 @@ class ApiClient {
 
         if (newAccess == null) return false;
 
-        await prefs.setString('access_token', newAccess);
-        if (newRefresh != null) {
-          await prefs.setString('refresh_token', newRefresh);
-        }
+        await TokenStorage.saveTokens(
+          accessToken: newAccess,
+          refreshToken: newRefresh,
+        );
         return true;
       }
     } catch (e) {
@@ -186,12 +183,7 @@ class ApiClient {
   }
 
   /// Clears the persisted JWT session.
-  static Future<void> clearSession() async {
-    final prefs = await SharedPreferences.getInstance();
-    await prefs.remove('access_token');
-    await prefs.remove('refresh_token');
-    await prefs.remove('user_id');
-  }
+  static Future<void> clearSession() => TokenStorage.clear();
 
   static String errorMessage(
     Object error, {

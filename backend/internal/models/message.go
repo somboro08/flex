@@ -4,6 +4,7 @@ import (
 	"time"
 
 	"github.com/google/uuid"
+	"gorm.io/gorm"
 )
 
 type Message struct {
@@ -15,9 +16,22 @@ type Message struct {
 	IsRead      bool       `gorm:"default:false" json:"isRead"`
 	CreatedAt   time.Time  `json:"createdAt"`
 
-	Sender    *User    `gorm:"foreignKey:SenderID" json:"sender,omitempty"`
-	Recipient *User    `gorm:"foreignKey:RecipientID" json:"recipient,omitempty"`
+	Sender    *User    `gorm:"foreignKey:SenderID" json:"-"`
+	Recipient *User    `gorm:"foreignKey:RecipientID" json:"-"`
 	Listing   *Listing `gorm:"foreignKey:ListingID" json:"listing,omitempty"`
+
+	SenderPublic    *ContactUser `gorm:"-" json:"sender,omitempty"`
+	RecipientPublic *ContactUser `gorm:"-" json:"recipient,omitempty"`
 }
 
 func (Message) TableName() string { return "messages" }
+
+func (m *Message) AfterFind(tx *gorm.DB) error {
+	if m.Sender != nil {
+		m.SenderPublic = m.Sender.ContactProfile()
+	}
+	if m.Recipient != nil {
+		m.RecipientPublic = m.Recipient.ContactProfile()
+	}
+	return nil
+}

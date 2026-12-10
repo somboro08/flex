@@ -216,9 +216,7 @@ func (s *AuthService) Register(ctx context.Context, req RegisterRequest, deviceI
 		log.Warn().Err(err).Msg("failed to save session after registration")
 	}
 
-	if err := s.userRepo.UpdateRefreshToken(ctx, user.ID, tokens.RefreshToken); err != nil {
-		log.Warn().Err(err).Msg("failed to update refresh token in user")
-	}
+	s.sendWelcomeEmail(user)
 
 	return &AuthResponse{User: user, TokenPair: tokens}, nil
 }
@@ -260,10 +258,6 @@ func (s *AuthService) Login(ctx context.Context, req LoginRequest, deviceInfo, i
 
 	if err := s.saveSession(ctx, user.ID, tokens.RefreshToken, deviceInfo, ipAddress, userAgent); err != nil {
 		log.Warn().Err(err).Msg("failed to save session after login")
-	}
-
-	if err := s.userRepo.UpdateRefreshToken(ctx, user.ID, tokens.RefreshToken); err != nil {
-		log.Warn().Err(err).Msg("failed to update refresh token in user")
 	}
 
 	now := time.Now().UTC()
@@ -337,9 +331,6 @@ func (s *AuthService) LoginWithGoogle(ctx context.Context, idToken, deviceInfo, 
 
 	if err := s.saveSession(ctx, user.ID, tokens.RefreshToken, deviceInfo, ipAddress, userAgent); err != nil {
 		log.Warn().Err(err).Msg("failed to save session after Google login")
-	}
-	if err := s.userRepo.UpdateRefreshToken(ctx, user.ID, tokens.RefreshToken); err != nil {
-		log.Warn().Err(err).Msg("failed to update refresh token after Google login")
 	}
 
 	return &AuthResponse{User: user, TokenPair: tokens}, nil
@@ -484,6 +475,7 @@ func (s *AuthService) createGoogleUser(ctx context.Context, identity *googleIden
 	if err := s.userRepo.Create(ctx, user); err != nil {
 		return nil, fmt.Errorf("failed to create Google user: %w", err)
 	}
+	s.sendWelcomeEmail(user)
 	return user, nil
 }
 
@@ -552,10 +544,6 @@ func (s *AuthService) RefreshToken(ctx context.Context, refreshToken string, dev
 		log.Warn().Err(err).Msg("failed to save session after token refresh")
 	}
 
-	if err := s.userRepo.UpdateRefreshToken(ctx, user.ID, tokens.RefreshToken); err != nil {
-		log.Warn().Err(err).Msg("failed to update refresh token in user")
-	}
-
 	return &AuthResponse{User: user, TokenPair: tokens}, nil
 }
 
@@ -568,35 +556,72 @@ func (s *AuthService) Logout(ctx context.Context, userID uuid.UUID, refreshToken
 }
 
 func (s *AuthService) LogoutAll(ctx context.Context, userID uuid.UUID) error {
-	if err := s.sessionRepo.RevokeAllByUserID(ctx, userID); err != nil {
-		return err
-	}
-	return s.userRepo.UpdateRefreshToken(ctx, userID, "")
+	return s.sessionRepo.RevokeAllByUserID(ctx, userID)
 }
 
 func (s *AuthService) SendOTP(ctx context.Context, identifier, purpose string) (string, error) {
+	identifier = strings.TrimSpace(identifier)
+	if identifier == "" {
+		return "", errors.New("identifiant requis")
+	}
+
+	phone, email, found := s.otpDestinations(ctx, identifier)
+
+	// Password reset must never reveal whether an account exists, and must
+	// never send a code to an arbitrary number/address. If nothing matches,
+	// return the normal success response without creating a code.
+	if purpose == "password_reset" && !found {
+		log.Info().Str("purpose", purpose).Msg("password reset requested for unknown account (ignored)")
+		return "", nil
+	}
+	if !found {
+		// Generic verification still works before an account exists.
+		if strings.Contains(identifier, "@") {
+			email = identifier
+		} else {
+			phone = identifier
+		}
+	}
+
 	code, err := generateOTP(otpLength)
 	if err != nil {
 		return "", fmt.Errorf("failed to generate OTP: %w", err)
 	}
 
-	_ = s.otpRepo.InvalidatePrevious(ctx, identifier, purpose)
-
-	otp := &models.OTPCode{
-		Identifier:  identifier,
-		Code:        code,
-		Purpose:     purpose,
-		MaxAttempts: maxOTPAttempts,
-		ExpiresAt:   time.Now().UTC().Add(otpExpiryMinutes * time.Minute),
+	identifiers := make([]string, 0, 2)
+	if phone != "" {
+		identifiers = append(identifiers, phone)
+	}
+	if email != "" && !strings.EqualFold(email, phone) {
+		identifiers = append(identifiers, email)
 	}
 
-	if err := s.otpRepo.Create(ctx, otp); err != nil {
-		return "", fmt.Errorf("failed to save OTP: %w", err)
+	otpIDs := make([]uuid.UUID, 0, len(identifiers))
+	for _, id := range identifiers {
+		_ = s.otpRepo.InvalidatePrevious(ctx, id, purpose)
+		otp := &models.OTPCode{
+			Identifier:  id,
+			Code:        code,
+			Purpose:     purpose,
+			MaxAttempts: maxOTPAttempts,
+			ExpiresAt:   time.Now().UTC().Add(otpExpiryMinutes * time.Minute),
+		}
+		if err := s.otpRepo.Create(ctx, otp); err != nil {
+			for _, created := range otpIDs {
+				_ = s.otpRepo.MarkUsed(ctx, created)
+			}
+			return "", fmt.Errorf("failed to save OTP: %w", err)
+		}
+		otpIDs = append(otpIDs, otp.ID)
 	}
 
-	if err := s.deliverOTP(identifier, purpose, code); err != nil {
-		// Do not leave a usable code behind when delivery failed.
-		_ = s.otpRepo.MarkUsed(ctx, otp.ID)
+	// The user asked for the reset code to arrive both by SMS and by e-mail
+	// whenever the account has both. Delivery succeeds as soon as one channel
+	// works, so a temporary SMS outage never blocks an e-mail reset.
+	if err := s.deliverOTP(phone, email, purpose, code); err != nil {
+		for _, id := range otpIDs {
+			_ = s.otpRepo.MarkUsed(ctx, id)
+		}
 		log.Error().Err(err).Str("identifier", identifier).Str("purpose", purpose).
 			Msg("OTP delivery failed")
 		return "", err
@@ -605,27 +630,69 @@ func (s *AuthService) SendOTP(ctx context.Context, identifier, purpose string) (
 	return code, nil
 }
 
-// deliverOTP sends the code through the configured channel: e-mail when the
-// identifier contains "@", SMS otherwise. When Twilio/SMTP are not configured
-// the underlying services log the code and return nil (development mode).
-func (s *AuthService) deliverOTP(identifier, purpose, code string) error {
+// otpDestinations resolves every channel available for the identifier. The
+// bool reports whether an existing account matched, which lets password reset
+// stay silent for unknown accounts.
+func (s *AuthService) otpDestinations(ctx context.Context, identifier string) (phone, email string, found bool) {
+	var (
+		user *models.User
+		err  error
+	)
 	if strings.Contains(identifier, "@") {
-		if err := s.emailSvc.SendOTPEmail(identifier, code, purpose); err != nil {
-			return fmt.Errorf("failed to send OTP email: %w", err)
+		email = strings.ToLower(identifier)
+		user, err = s.userRepo.FindByEmail(ctx, identifier)
+	} else {
+		phone = identifier
+		user, err = s.userRepo.FindByTelephone(ctx, identifier)
+	}
+	if err != nil || user == nil {
+		return phone, email, false
+	}
+	if user.Telephone != nil && strings.TrimSpace(*user.Telephone) != "" {
+		phone = strings.TrimSpace(*user.Telephone)
+	}
+	if user.Email != nil && strings.TrimSpace(*user.Email) != "" {
+		email = strings.ToLower(strings.TrimSpace(*user.Email))
+	}
+	return phone, email, true
+}
+
+// deliverOTP sends the code through every configured channel. The underlying
+// services log the code and return nil in development when no provider is
+// configured, so local testing keeps working.
+func (s *AuthService) deliverOTP(phone, email, purpose, code string) error {
+	delivered := false
+	var failures []string
+
+	if phone != "" {
+		var err error
+		if purpose == "password_reset" {
+			err = s.smsSvc.SendPasswordResetOTP(phone, code)
+		} else {
+			err = s.smsSvc.SendOTP(phone, code)
 		}
-		return nil
+		if err != nil {
+			failures = append(failures, "sms: "+err.Error())
+		} else {
+			delivered = true
+		}
 	}
 
-	var err error
-	if purpose == "password_reset" {
-		err = s.smsSvc.SendPasswordResetOTP(identifier, code)
-	} else {
-		err = s.smsSvc.SendOTP(identifier, code)
+	if email != "" {
+		if err := s.emailSvc.SendOTPEmail(email, code, purpose); err != nil {
+			failures = append(failures, "email: "+err.Error())
+		} else {
+			delivered = true
+		}
 	}
-	if err != nil {
-		return fmt.Errorf("failed to send OTP SMS: %w", err)
+
+	if delivered {
+		return nil
 	}
-	return nil
+	if len(failures) == 0 {
+		return errors.New("aucun canal OTP configuré")
+	}
+	return fmt.Errorf("échec de l'envoi OTP (%s)", strings.Join(failures, "; "))
 }
 
 func (s *AuthService) VerifyOTP(ctx context.Context, identifier, code, purpose string) error {
@@ -681,6 +748,9 @@ func (s *AuthService) ChangePassword(ctx context.Context, userID uuid.UUID, oldP
 // channel the code was sent to.
 func (s *AuthService) ResetPassword(ctx context.Context, identifier, otpCode, newPassword string) error {
 	identifier = strings.TrimSpace(identifier)
+	if strings.Contains(identifier, "@") {
+		identifier = strings.ToLower(identifier)
+	}
 
 	var (
 		user *models.User
@@ -714,8 +784,25 @@ func (s *AuthService) ResetPassword(ctx context.Context, identifier, otpCode, ne
 		return err
 	}
 
+	// Burn every pending reset code for this account: the same code was sent
+	// through both SMS and e-mail, so both rows must become unusable.
+	s.invalidatePasswordResetOTPs(ctx, user)
 	s.revokeSessions(ctx, user.ID)
 	return nil
+}
+
+// invalidatePasswordResetOTPs consumes any code still pending for the phone or
+// e-mail of the account after a successful reset.
+func (s *AuthService) invalidatePasswordResetOTPs(ctx context.Context, user *models.User) {
+	if user == nil {
+		return
+	}
+	if user.Telephone != nil && strings.TrimSpace(*user.Telephone) != "" {
+		_ = s.otpRepo.InvalidatePrevious(ctx, strings.TrimSpace(*user.Telephone), "password_reset")
+	}
+	if user.Email != nil && strings.TrimSpace(*user.Email) != "" {
+		_ = s.otpRepo.InvalidatePrevious(ctx, strings.ToLower(strings.TrimSpace(*user.Email)), "password_reset")
+	}
 }
 
 // revokeSessions invalidates every refresh token/session for the user.
@@ -725,14 +812,32 @@ func (s *AuthService) revokeSessions(ctx context.Context, userID uuid.UUID) {
 		log.Warn().Err(err).Str("user_id", userID.String()).
 			Msg("failed to revoke sessions after password change")
 	}
-	if err := s.userRepo.UpdateRefreshToken(ctx, userID, ""); err != nil {
-		log.Warn().Err(err).Str("user_id", userID.String()).
-			Msg("failed to clear refresh token after password change")
-	}
 }
 
 func (s *AuthService) GetProfile(ctx context.Context, userID uuid.UUID) (*models.User, error) {
 	return s.userRepo.FindByID(ctx, userID)
+}
+
+// sendWelcomeEmail congratulates a newly registered user when they provided an
+// e-mail address. It runs in the background so a slow provider never delays
+// registration or Google sign-in.
+func (s *AuthService) sendWelcomeEmail(user *models.User) {
+	if s == nil || s.emailSvc == nil || user == nil || user.Email == nil {
+		return
+	}
+	to := strings.TrimSpace(*user.Email)
+	if to == "" {
+		return
+	}
+	prenom := strings.TrimSpace(user.Prenom)
+	if prenom == "" {
+		prenom = "cher utilisateur"
+	}
+	go func() {
+		if err := s.emailSvc.SendWelcomeEmail(to, prenom); err != nil {
+			log.Warn().Err(err).Str("user_id", user.ID.String()).Msg("welcome email delivery failed")
+		}
+	}()
 }
 
 func (s *AuthService) saveSession(ctx context.Context, userID uuid.UUID, refreshToken, deviceInfo, ipAddress, userAgent string) error {

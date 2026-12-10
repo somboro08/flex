@@ -29,7 +29,9 @@ Variables principales :
 - `DATABASE_URL`, `REDIS_URL` : adresses des services de données.
 - `SMTP_HOST`, `SMTP_PORT`, `SMTP_USERNAME`, `SMTP_PASSWORD` : serveur d'e-mail.
 
-En production, `CORS_ALLOWED_ORIGINS` est obligatoire et doit contenir les domaines frontend exacts (par exemple `https://ton-frontend.com`, sans chemin ni slash final). Pour Render, définir `API_PUBLIC_URL=https://flex-1wlr.onrender.com` dans les variables d'environnement du service backend. Le backend refuse désormais de démarrer avec une liste CORS vide en production ; il n'ouvre jamais automatiquement CORS à toutes les origines.
+En production, `CORS_ALLOWED_ORIGINS` doit lister les domaines frontend exacts (par exemple `https://ton-frontend.com`, sans chemin ni slash final). Si la variable est vide, le backend n'ouvre jamais CORS à toutes les origines : il autorise uniquement l'origine de `API_PUBLIC_URL` (utile pour le panneau admin same-origin), et tout autre frontend doit être ajouté explicitement. Pour Render, définir `API_PUBLIC_URL=https://flex-1wlr.onrender.com` dans les variables d'environnement du service backend.
+
+Les secrets `JWT_ACCESS_SECRET` et `JWT_REFRESH_SECRET` doivent contenir au moins 32 caractères et être différents en production. Le panneau `/admin` et les routes `/api/v1/admin/*` exigent `ADMIN_USERNAME` + `ADMIN_PASSWORD` (HTTP Basic) ou `ADMIN_API_TOKEN` ; sans configuration ils répondent `503` (fail closed). Les webhooks de paiement exigent `PAYMENT_WEBHOOK_SECRET` et `PAYMENTS_SIMULATION=false` en production.
 
 Pour Docker Compose, copier `.env.example` vers `.env`, puis renseigner les valeurs. Les secrets JWT et les origines CORS sont obligatoires. Les variables définies dans l'environnement de la plateforme de déploiement peuvent remplacer celles du fichier local.
 

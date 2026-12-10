@@ -206,7 +206,7 @@ func columnIsNullable(sqlDB *sql.DB, table, column string) (bool, error) {
 	return nullable == "YES", err
 }
 
-// ensureCriticalSchema is intentionally idempotent and mirrors 009/010/012. It
+// ensureCriticalSchema is intentionally idempotent and mirrors 009/010/012/013. It
 // makes the deployment self-healing if a previous migration attempt failed
 // midway or if the version table does not match the actual schema.
 func ensureCriticalSchema(sqlDB *sql.DB) error {
@@ -228,6 +228,8 @@ func ensureCriticalSchema(sqlDB *sql.DB) error {
 		`CREATE INDEX IF NOT EXISTS idx_notifications_pending_push
 		 ON notifications (user_id, created_at DESC)
 		 WHERE push_sent_at IS NULL AND is_read = FALSE`,
+		`CREATE INDEX IF NOT EXISTS idx_sessions_refresh_token ON sessions(refresh_token)`,
+		`UPDATE users SET refresh_token = NULL WHERE refresh_token IS NOT NULL`,
 	}
 
 	for _, statement := range statements {

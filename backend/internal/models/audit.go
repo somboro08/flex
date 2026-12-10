@@ -39,13 +39,27 @@ func (a *Audit) BeforeCreate(tx *gorm.DB) error {
 
 func (a *Audit) calculateScore() {
 	score := 0
-	if a.Serrure { score++ }
-	if a.Literie { score++ }
-	if a.Sanitaires { score++ }
-	if a.Eclairage { score++ }
-	if a.Identite { score++ }
-	if a.PhotosFideles { score++ }
-	if a.Adresse { score++ }
+	if a.Serrure {
+		score++
+	}
+	if a.Literie {
+		score++
+	}
+	if a.Sanitaires {
+		score++
+	}
+	if a.Eclairage {
+		score++
+	}
+	if a.Identite {
+		score++
+	}
+	if a.PhotosFideles {
+		score++
+	}
+	if a.Adresse {
+		score++
+	}
 	a.Score = score
 
 	if score == 7 {

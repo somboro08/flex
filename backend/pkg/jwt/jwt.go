@@ -11,10 +11,10 @@ import (
 )
 
 var (
-	ErrTokenExpired     = errors.New("token expired")
-	ErrTokenInvalid     = errors.New("token invalid")
-	ErrTokenRevoked     = errors.New("token revoked")
-	ErrTokenMalformed   = errors.New("token malformed")
+	ErrTokenExpired   = errors.New("token expired")
+	ErrTokenInvalid   = errors.New("token invalid")
+	ErrTokenRevoked   = errors.New("token revoked")
+	ErrTokenMalformed = errors.New("token malformed")
 )
 
 type Claims struct {

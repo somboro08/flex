@@ -20,7 +20,11 @@
     <application
         android:label="flex"
         android:name="${applicationName}"
-        android:icon="@mipmap/launcher_icon">
+        android:icon="@mipmap/launcher_icon"
+        android:allowBackup="false"
+        android:fullBackupContent="false"
+        android:usesCleartextTraffic="false"
+        android:networkSecurityConfig="@xml/network_security_config">
         <!-- Explicitly enable Firebase Installation ID (FID) registration. -->
         <meta-data
             android:name="firebase_messaging_installation_id_enabled"

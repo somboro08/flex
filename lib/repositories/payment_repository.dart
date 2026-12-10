@@ -56,7 +56,7 @@ class PaymentRepository {
         'method': method,
         if (phoneNumber != null && phoneNumber.isNotEmpty) 'phoneNumber': phoneNumber,
       });
-      if (response.statusCode == 201) {
+      if (response.statusCode == 201 || response.statusCode == 202) {
         final data = response.data['data'];
         return (
           payment: PaymentReceipt.fromMap(data['payment']),

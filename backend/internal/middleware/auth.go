@@ -118,14 +118,13 @@ func (m *AuthMiddleware) RequireRole(roles ...string) gin.HandlerFunc {
 func extractToken(c *gin.Context) string {
 	bearerToken := c.GetHeader("Authorization")
 	if strings.HasPrefix(bearerToken, "Bearer ") {
-		return strings.TrimPrefix(bearerToken, "Bearer ")
+		return strings.TrimSpace(strings.TrimPrefix(bearerToken, "Bearer "))
 	}
 
-	token := c.Query("token")
-	if token != "" {
-		return token
-	}
-
+	// Tokens are intentionally not accepted from the query string: URLs end
+	// up in access logs, browser history and referrer headers. The WebSocket
+	// handler performs its own authentication because browsers cannot set
+	// headers on a WebSocket handshake.
 	return ""
 }
 

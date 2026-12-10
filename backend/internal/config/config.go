@@ -2,6 +2,8 @@ package config
 
 import (
 	"fmt"
+	"net/url"
+	"strings"
 	"time"
 
 	"github.com/rs/zerolog"
@@ -22,6 +24,24 @@ type Config struct {
 	CORS       CORSConfig
 	Momo       MomoConfig
 	Cloudinary CloudinaryConfig
+	Admin      AdminConfig
+	Payment    PaymentConfig
+}
+
+// AdminConfig holds the credentials that protect /admin and /api/v1/admin/*.
+// At least one of (Username+Password) or Token must be configured; otherwise
+// the admin surface fails closed with a 503.
+type AdminConfig struct {
+	Username string
+	Password string
+	Token    string
+}
+
+// PaymentConfig controls the payment provider integration. Simulation is only
+// allowed when explicitly enabled, never by default in production.
+type PaymentConfig struct {
+	WebhookSecret string
+	Simulation    bool
 }
 
 type ServerConfig struct {
@@ -176,6 +196,15 @@ func Load() (*Config, error) {
 			APIKey:    v.GetString("CLOUDINARY_API_KEY"),
 			APISecret: v.GetString("CLOUDINARY_API_SECRET"),
 		},
+		Admin: AdminConfig{
+			Username: v.GetString("ADMIN_USERNAME"),
+			Password: v.GetString("ADMIN_PASSWORD"),
+			Token:    v.GetString("ADMIN_API_TOKEN"),
+		},
+		Payment: PaymentConfig{
+			WebhookSecret: v.GetString("PAYMENT_WEBHOOK_SECRET"),
+			Simulation:    parsePaymentSimulation(v),
+		},
 	}
 
 	if err := cfg.validate(); err != nil {
@@ -218,9 +247,20 @@ func (cfg *Config) validate() error {
 	}
 	if len(cfg.CORS.AllowedOrigins) == 0 {
 		if cfg.IsProduction() {
-			return fmt.Errorf("CORS_ALLOWED_ORIGINS is required in production; set the exact frontend origins")
+			// Never fall back to a wildcard. Same-origin admin panel and the
+			// deployed API host keep working; any additional frontend origin
+			// must be listed explicitly in CORS_ALLOWED_ORIGINS.
+			cfg.CORS.AllowedOrigins = []string{productionOrigin(cfg.Server.PublicURL)}
+		} else {
+			cfg.CORS.AllowedOrigins = []string{"http://localhost:3000", "http://localhost:8080", "http://localhost:5173"}
 		}
-		cfg.CORS.AllowedOrigins = []string{"http://localhost:3000", "http://localhost:8080", "http://localhost:5173"}
+	}
+	if cfg.IsProduction() {
+		for _, origin := range cfg.CORS.AllowedOrigins {
+			if strings.TrimSpace(origin) == "*" {
+				return fmt.Errorf("CORS_ALLOWED_ORIGINS cannot contain '*' when credentials are allowed")
+			}
+		}
 	}
 	if cfg.Database.URL == "" {
 		return fmt.Errorf("DATABASE_URL is required")
@@ -237,6 +277,14 @@ func (cfg *Config) validate() error {
 	if cfg.JWT.RefreshSecret == "" {
 		return fmt.Errorf("JWT_REFRESH_SECRET is required")
 	}
+	if cfg.IsProduction() {
+		if len(cfg.JWT.AccessSecret) < 32 || len(cfg.JWT.RefreshSecret) < 32 {
+			return fmt.Errorf("JWT_ACCESS_SECRET and JWT_REFRESH_SECRET must be at least 32 characters in production")
+		}
+		if cfg.JWT.AccessSecret == cfg.JWT.RefreshSecret {
+			return fmt.Errorf("JWT_ACCESS_SECRET and JWT_REFRESH_SECRET must be different")
+		}
+	}
 	if cfg.RateLimit.Requests == 0 {
 		cfg.RateLimit.Requests = 100
 	}
@@ -247,6 +295,31 @@ func (cfg *Config) validate() error {
 		cfg.Upload.Dir = "uploads"
 	}
 	return nil
+}
+
+// productionOrigin derives the scheme+host origin of the deployed API. It is
+// used as the safe default CORS origin when CORS_ALLOWED_ORIGINS is unset.
+func productionOrigin(publicURL string) string {
+	u, err := url.Parse(strings.TrimSpace(publicURL))
+	if err == nil && u.Scheme != "" && u.Host != "" {
+		return u.Scheme + "://" + u.Host
+	}
+	return "https://flex-1wlr.onrender.com"
+}
+
+// parsePaymentSimulation defaults to true only outside production. An explicit
+// PAYMENTS_SIMULATION=true is required to keep the demo payment flow in
+// production; otherwise payments stay pending until a verified webhook.
+func parsePaymentSimulation(v *viper.Viper) bool {
+	if v.IsSet("PAYMENTS_SIMULATION") {
+		return v.GetBool("PAYMENTS_SIMULATION")
+	}
+	return v.GetString("ENVIRONMENT") != "production"
+}
+
+// Enabled reports whether at least one admin credential is configured.
+func (a AdminConfig) Enabled() bool {
+	return (strings.TrimSpace(a.Username) != "" && a.Password != "") || strings.TrimSpace(a.Token) != ""
 }
 
 func (cfg *Config) IsProduction() bool {
