@@ -147,7 +147,9 @@ func Load() (*Config, error) {
 			LogLevel:    v.GetString("LOG_LEVEL"),
 		},
 		Database: DatabaseConfig{
-			URL:             v.GetString("DATABASE_URL"),
+			// Trimmed because a trailing newline pasted from the dashboard
+			// makes net/url reject the DSN with "invalid control character".
+			URL:             strings.TrimSpace(v.GetString("DATABASE_URL")),
 			MaxOpenConns:    v.GetInt("DATABASE_MAX_OPEN_CONNS"),
 			MaxIdleConns:    v.GetInt("DATABASE_MAX_IDLE_CONNS"),
 			ConnMaxLifetime: time.Duration(v.GetInt("DATABASE_CONN_MAX_LIFETIME")) * time.Second,
