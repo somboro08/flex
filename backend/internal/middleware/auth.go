@@ -59,8 +59,12 @@ func (m *AuthMiddleware) RequireAuth() gin.HandlerFunc {
 			return
 		}
 
+		// Use the role stored in the database rather than claims.Role: an
+		// access token keeps the role it was issued with, so a user who just
+		// switched voyageur -> hote would otherwise stay blocked (403) until
+		// the token is refreshed or the user logs in again.
 		c.Set(ContextKeyUserID, claims.UserID)
-		c.Set(ContextKeyRole, claims.Role)
+		c.Set(ContextKeyRole, string(user.Role))
 		c.Set(ContextKeyToken, tokenString)
 
 		c.Next()
