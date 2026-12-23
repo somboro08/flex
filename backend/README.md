@@ -27,6 +27,7 @@ Variables principales :
 - `SERVER_HOST` / `SERVER_PORT` : adresse et port d'écoute internes du processus.
 - `CORS_ALLOWED_ORIGINS` : liste séparée par des virgules des origines frontend autorisées, sans chemin (ex. `https://app.example.com,https://admin.example.com`).
 - `DATABASE_URL`, `REDIS_URL` : adresses des services de données.
+- `DATABASE_PREPARE_STMT` : `false` par défaut. Laisser `false` derrière un pooler (Supabase/Supavisor, PgBouncer) ; le backend force aussi pgx en mode `default_query_exec_mode=exec` (statements non nommés) pour éviter `SQLSTATE 42P05: prepared statement already exists`.
 - `SMTP_HOST`, `SMTP_PORT`, `SMTP_USERNAME`, `SMTP_PASSWORD` : serveur d'e-mail.
 
 En production, `CORS_ALLOWED_ORIGINS` doit lister les domaines frontend exacts (par exemple `https://ton-frontend.com`, sans chemin ni slash final). Si la variable est vide, le backend n'ouvre jamais CORS à toutes les origines : il autorise uniquement l'origine de `API_PUBLIC_URL` (utile pour le panneau admin same-origin), et tout autre frontend doit être ajouté explicitement. Pour Render, définir `API_PUBLIC_URL=https://flex-1wlr.onrender.com` dans les variables d'environnement du service backend.

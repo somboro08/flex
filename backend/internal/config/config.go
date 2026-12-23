@@ -57,6 +57,11 @@ type DatabaseConfig struct {
 	MaxOpenConns    int
 	MaxIdleConns    int
 	ConnMaxLifetime time.Duration
+	// PrepareStmt enables GORM's prepared statement cache. Leave it off with
+	// connection poolers (Supabase/Supavisor, PgBouncer) because they reuse
+	// server connections whose prepared statements survive and collide on the
+	// deterministic stmt_<hash> names (SQLSTATE 42P05).
+	PrepareStmt bool
 }
 
 type RedisConfig struct {
@@ -153,6 +158,7 @@ func Load() (*Config, error) {
 			MaxOpenConns:    v.GetInt("DATABASE_MAX_OPEN_CONNS"),
 			MaxIdleConns:    v.GetInt("DATABASE_MAX_IDLE_CONNS"),
 			ConnMaxLifetime: time.Duration(v.GetInt("DATABASE_CONN_MAX_LIFETIME")) * time.Second,
+			PrepareStmt:     v.GetBool("DATABASE_PREPARE_STMT"),
 		},
 		Redis: RedisConfig{
 			URL:      v.GetString("REDIS_URL"),
